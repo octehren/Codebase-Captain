@@ -1,17 +1,30 @@
-# codebasecaptain
+# Codebase Captain
 
-A new Flutter project.
+Codebase Captain is a local-first Flutter desktop Linux app for codebase
+analysis. This MVP uses IBM Bob Shell through a centralized CLI abstraction and
+stores generated reports as JSON under each selected repository's
+`.codebase_captain/` folder.
 
-## Getting Started
+## MVP Status
 
-This project is a starting point for a Flutter application.
+- Left navigation shell with setup, repository, analysis, and settings screens.
+- IBM/Ubuntu light and dark themes with local theme persistence.
+- Bob setup checks, API-key storage abstraction, and inspection mode.
+- Repository report persistence under `.codebase_captain/`.
+- Repo Overview review/confirm flow.
+- App Map filesystem browsing with local classification and Bob enrichment hooks.
+- Local Frequency Analysis for Dart and JavaScript/TypeScript imports.
+- Local Git Story branch and growth analysis.
 
-A few resources to get you started if this is your first Flutter project:
+## Development
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Run checks:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+flutter analyze
+flutter test --timeout 30s --concurrency=1
+flutter build linux
+```
+
+Bob must be installed separately and available as `bob` on `PATH` for generated
+analysis. Tests use `FakeBobClient` and do not require a real Bob installation.

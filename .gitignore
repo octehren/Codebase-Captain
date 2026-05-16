@@ -43,3 +43,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Codebase Captain generated reports
+.codebase_captain/
+# DO INCLUDE bob paths as this will be used for judgement.
+# .bob/
