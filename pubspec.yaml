@@ -1,5 +1,5 @@
 name: codebasecaptain
-description: "A new Flutter project."
+description: "Local-first Linux desktop codebase analysis with IBM Bob Shell."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -87,3 +87,14 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+  fonts:
+    - family: IBM Plex Sans
+      fonts:
+        - asset: assets/fonts/IBMPlexSans-VariableFont_wdth,wght.ttf
+        - asset: assets/fonts/IBMPlexSans-Italic-VariableFont_wdth,wght.ttf
+          style: italic
+    - family: Ubuntu
+      fonts:
+        - asset: assets/fonts/Ubuntu-Regular.ttf
+        - asset: assets/fonts/Ubuntu-Bold.ttf
+          weight: 700
