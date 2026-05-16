@@ -281,6 +281,31 @@ class _ProjectSummary extends StatelessWidget {
               ? strings.gitRepositoryDetected
               : strings.notGitRepository,
         ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Icon(
+              controller.hasAgentsMd
+                  ? Icons.description_outlined
+                  : Icons.description_off_outlined,
+              size: 16,
+              color: controller.hasAgentsMd
+                  ? Colors.green
+                  : Theme.of(context).colorScheme.outline,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              controller.hasAgentsMd
+                  ? 'AGENTS.md detected - Bob will use project-specific guidance'
+                  : 'No AGENTS.md found - Bob will analyze without project-specific guidance',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: controller.hasAgentsMd
+                    ? Colors.green
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 18),
         Text(strings.tabs, style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),

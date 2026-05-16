@@ -101,6 +101,7 @@ class AppController extends ChangeNotifier {
   bool isBusy = false;
   bool generatedGitignoreOfferPending = false;
   bool bobMessageSessionPersisted = false;
+  bool hasAgentsMd = false;
   int unreadBobMessageCount = 0;
   String? busyMessage;
   String? errorMessage;
@@ -296,6 +297,7 @@ class AppController extends ChangeNotifier {
     }
     await _run(strings.openingRepositoryAndRunningLocalAnalysis, () async {
       project = await _reports.prepareRepository(path);
+      hasAgentsMd = await File('$path/AGENTS.md').exists();
       await _loadReports(path);
       await _markLoadedReportsStaleIfNeeded(path);
       await _rememberRecentProject(path);
