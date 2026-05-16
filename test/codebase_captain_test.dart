@@ -17,6 +17,7 @@ import 'package:codebasecaptain/src/services/bob_setup_store.dart';
 import 'package:codebasecaptain/src/services/folder_picker_service.dart';
 import 'package:codebasecaptain/src/services/local_analysis_service.dart';
 import 'package:codebasecaptain/src/services/report_repository.dart';
+import 'package:codebasecaptain/src/services/repository_clone_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -248,6 +249,97 @@ printf '{"error":"quota exhausted"}\\n'
         baseDirectory: Directory('${temp.path}/settings'),
       ).loadRecentProjects();
       expect(persistedRecent.single.repositoryPath, repo.path);
+    },
+  );
+
+  test(
+    'external repository mode clones into selected folder and reuses clone',
+    () async {
+      final gitVersion = await Process.run('git', ['--version']);
+      if (gitVersion.exitCode != 0) {
+        return;
+      }
+
+      final temp = await Directory.systemTemp.createTemp(
+        'captain_external_repo_test_',
+      );
+      addTearDown(() => temp.delete(recursive: true));
+      final source = Directory('${temp.path}/source_repo')..createSync();
+      Directory('${source.path}/lib').createSync();
+      File(
+        '${source.path}/lib/main.dart',
+      ).writeAsStringSync('void main() {}\n');
+      await _git(source, ['init']);
+      await _git(source, ['add', '.']);
+      await _git(source, [
+        '-c',
+        'user.name=Test User',
+        '-c',
+        'user.email=test@example.com',
+        'commit',
+        '-m',
+        'initial commit',
+      ]);
+
+      final cloneParent = Directory('${temp.path}/clones');
+      final controller = await _controller(temp);
+      controller.setRepositoryOpenMode(RepositoryOpenMode.external);
+      controller.setExternalRepositoryUriDraft(source.path);
+      controller.setCloneDestinationDraft(cloneParent.path);
+
+      await controller.openRepository();
+
+      final clonedPath = controller.repositoryPath!;
+      expect(clonedPath, '${cloneParent.path}/source_repo');
+      expect(File('$clonedPath/lib/main.dart').existsSync(), isTrue);
+      expect(controller.repositoryPathDraft, clonedPath);
+      expect(controller.appMap, isNotNull);
+      expect(controller.frequencyAnalysis, isNotNull);
+      expect(controller.gitStory, isNotNull);
+      expect(controller.recentProjects.single.repositoryPath, clonedPath);
+      final clonedDirectories =
+          cloneParent
+              .listSync()
+              .whereType<Directory>()
+              .map((directory) => directory.path)
+              .toList(growable: false)
+            ..sort();
+
+      await controller.openRepository();
+
+      expect(controller.repositoryPath, clonedPath);
+      expect(
+        cloneParent
+            .listSync()
+            .whereType<Directory>()
+            .map((directory) => directory.path)
+            .toList(growable: false)
+          ..sort(),
+        clonedDirectories,
+      );
+    },
+  );
+
+  test(
+    'clone destination picker updates external clone folder draft',
+    () async {
+      final temp = await Directory.systemTemp.createTemp(
+        'captain_clone_picker_test_',
+      );
+      addTearDown(() => temp.delete(recursive: true));
+      final pickedFolder = '${temp.path}/picked_clones';
+      final folderPicker = _FakeFolderPicker(selectedFolder: pickedFolder);
+
+      final controller = await _controller(temp, folderPicker: folderPicker);
+      expect(controller.repositoryOpenMode, RepositoryOpenMode.local);
+      expect(
+        controller.cloneDestinationDraft,
+        GitRepositoryCloneService.defaultParentDirectory,
+      );
+      await controller.pickCloneDestinationFolder();
+
+      expect(controller.cloneDestinationDraft, pickedFolder);
+      expect(folderPicker.lastTitle, controller.strings.cloneDestinationFolder);
     },
   );
 
@@ -807,6 +899,8 @@ Future<AppController> _controller(
   Directory temp, {
   bool saveApiKey = true,
   BobClient? bobClient,
+  FolderPickerService? folderPicker,
+  RepositoryCloneService repositoryCloner = const GitRepositoryCloneService(),
 }) async {
   final settingsStore = FileAppSettingsStore(
     baseDirectory: Directory('${temp.path}/settings'),
@@ -826,7 +920,8 @@ Future<AppController> _controller(
     bobClient: bob,
     reports: reports,
     localAnalysis: analysis,
-    folderPicker: _FakeFolderPicker(),
+    folderPicker: folderPicker ?? _FakeFolderPicker(),
+    repositoryCloner: repositoryCloner,
   );
   await controller.initialize();
   return controller;
@@ -854,8 +949,16 @@ String _shQuote(String value) {
 }
 
 class _FakeFolderPicker implements FolderPickerService {
+  _FakeFolderPicker({this.selectedFolder});
+
+  final String? selectedFolder;
+  String? lastTitle;
+
   @override
-  Future<String?> pickFolder() async => null;
+  Future<String?> pickFolder({String? title}) async {
+    lastTitle = title;
+    return selectedFolder;
+  }
 }
 
 class _FailingPromptBobClient implements BobClient {

@@ -24,6 +24,7 @@ import 'bob_client.dart';
 import 'bob_setup_store.dart';
 import 'folder_picker_service.dart';
 import 'local_analysis_service.dart';
+import 'repository_clone_service.dart';
 import 'report_repository.dart';
 
 enum AppSection {
@@ -53,6 +54,8 @@ enum AppSection {
   }
 }
 
+enum RepositoryOpenMode { local, external }
+
 class AppController extends ChangeNotifier {
   AppController({
     required AppSettingsStore settingsStore,
@@ -61,12 +64,14 @@ class AppController extends ChangeNotifier {
     required ReportRepository reports,
     required LocalAnalysisService localAnalysis,
     required FolderPickerService folderPicker,
+    RepositoryCloneService repositoryCloner = const GitRepositoryCloneService(),
   }) : _settingsStore = settingsStore,
        _setupStore = setupStore,
        _bobClient = bobClient,
        _reports = reports,
        _localAnalysis = localAnalysis,
-       _folderPicker = folderPicker {
+       _folderPicker = folderPicker,
+       _repositoryCloner = repositoryCloner {
     _bobMessageSubscription = _bobClient.messages.listen(_recordBobMessage);
   }
 
@@ -76,6 +81,7 @@ class AppController extends ChangeNotifier {
   final ReportRepository _reports;
   final LocalAnalysisService _localAnalysis;
   final FolderPickerService _folderPicker;
+  final RepositoryCloneService _repositoryCloner;
   late final StreamSubscription<BobMessage> _bobMessageSubscription;
 
   AppTheme selectedTheme = AppTheme.ibmLight;
@@ -107,7 +113,11 @@ class AppController extends ChangeNotifier {
   String? errorMessage;
   String? latestExportPath;
   String? generatedGitignoreOfferPath;
+  RepositoryOpenMode repositoryOpenMode = RepositoryOpenMode.local;
   String repositoryPathDraft = '';
+  String externalRepositoryUriDraft = '';
+  String cloneDestinationDraft =
+      GitRepositoryCloneService.defaultParentDirectory;
   Map<AppSection, bool> selectedAnalysisTabs = {
     AppSection.repoOverview: true,
     AppSection.appMap: true,
@@ -255,10 +265,38 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setRepositoryOpenMode(RepositoryOpenMode mode) {
+    repositoryOpenMode = mode;
+    errorMessage = null;
+    notifyListeners();
+  }
+
+  void setExternalRepositoryUriDraft(String uri) {
+    externalRepositoryUriDraft = uri;
+    notifyListeners();
+  }
+
+  void setCloneDestinationDraft(String path) {
+    cloneDestinationDraft = path;
+    notifyListeners();
+  }
+
   Future<void> pickRepositoryFolder() async {
-    final selected = await _folderPicker.pickFolder();
+    final selected = await _folderPicker.pickFolder(
+      title: strings.localRepositoryFolder,
+    );
     if (selected != null) {
       repositoryPathDraft = selected;
+      notifyListeners();
+    }
+  }
+
+  Future<void> pickCloneDestinationFolder() async {
+    final selected = await _folderPicker.pickFolder(
+      title: strings.cloneDestinationFolder,
+    );
+    if (selected != null) {
+      cloneDestinationDraft = selected;
       notifyListeners();
     }
   }
@@ -274,7 +312,10 @@ class AppController extends ChangeNotifier {
     codebaseDebriefReport = null;
     finalReport = null;
     tabStates = const [];
+    repositoryOpenMode = RepositoryOpenMode.local;
     repositoryPathDraft = '';
+    externalRepositoryUriDraft = '';
+    cloneDestinationDraft = GitRepositoryCloneService.defaultParentDirectory;
     generatedGitignoreOfferPending = false;
     generatedGitignoreOfferPath = null;
     selectedSection = AppSection.repository;
@@ -283,28 +324,48 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> openRecentProject(String path) async {
+    repositoryOpenMode = RepositoryOpenMode.local;
     repositoryPathDraft = path;
     notifyListeners();
     await openRepository();
   }
 
   Future<void> openRepository() async {
-    final path = repositoryPathDraft.trim();
-    if (path.isEmpty) {
-      errorMessage = strings.enterOrSelectRepository;
-      notifyListeners();
-      return;
+    switch (repositoryOpenMode) {
+      case RepositoryOpenMode.local:
+        final path = repositoryPathDraft.trim();
+        if (path.isEmpty) {
+          errorMessage = strings.enterOrSelectRepository;
+          notifyListeners();
+          return;
+        }
+        await _run(strings.openingRepositoryAndRunningLocalAnalysis, () async {
+          await _openRepositoryPath(path);
+        });
+        break;
+      case RepositoryOpenMode.external:
+        final uri = externalRepositoryUriDraft.trim();
+        if (uri.isEmpty) {
+          errorMessage = strings.enterExternalRepositoryUri;
+          notifyListeners();
+          return;
+        }
+        final cloneDestination = cloneDestinationDraft.trim();
+        if (cloneDestination.isEmpty) {
+          errorMessage = strings.enterCloneDestinationFolder;
+          notifyListeners();
+          return;
+        }
+        await _run(strings.cloningRepository, () async {
+          final clone = await _repositoryCloner.cloneRepository(
+            repositoryUri: uri,
+            parentDirectoryPath: cloneDestination,
+          );
+          repositoryPathDraft = clone.repositoryPath;
+          await _openRepositoryPath(clone.repositoryPath);
+        });
+        break;
     }
-    await _run(strings.openingRepositoryAndRunningLocalAnalysis, () async {
-      project = await _reports.prepareRepository(path);
-      hasAgentsMd = await File('$path/AGENTS.md').exists();
-      await _loadReports(path);
-      await _markLoadedReportsStaleIfNeeded(path);
-      await _rememberRecentProject(path);
-      await _autoGenerateMissingLocalReports(path);
-      await _refreshGeneratedGitignoreOffer(path);
-      selectedSection = AppSection.repository;
-    });
   }
 
   Future<void> startAnalysis() async {
@@ -1010,6 +1071,17 @@ class AppController extends ChangeNotifier {
     codebaseDebriefReport = await _reports.loadCodebaseDebriefReport(path);
     finalReport = await _reports.loadFinalReport(path);
     tabStates = await _reports.loadTabStates(path);
+  }
+
+  Future<void> _openRepositoryPath(String path) async {
+    project = await _reports.prepareRepository(path);
+    hasAgentsMd = await File('$path/AGENTS.md').exists();
+    await _loadReports(path);
+    await _markLoadedReportsStaleIfNeeded(path);
+    await _rememberRecentProject(path);
+    await _autoGenerateMissingLocalReports(path);
+    await _refreshGeneratedGitignoreOffer(path);
+    selectedSection = AppSection.repository;
   }
 
   Future<void> _autoGenerateMissingLocalReports(String path) async {

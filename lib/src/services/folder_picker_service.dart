@@ -3,18 +3,18 @@ import 'dart:convert';
 import 'dart:io';
 
 abstract class FolderPickerService {
-  Future<String?> pickFolder();
+  Future<String?> pickFolder({String? title});
 }
 
 class ZenityFolderPickerService implements FolderPickerService {
   @override
-  Future<String?> pickFolder() async {
+  Future<String?> pickFolder({String? title}) async {
     try {
       final process = await Process.start('zenity', [
         '--file-selection',
         '--directory',
         '--title',
-        'Select repository folder',
+        title ?? 'Select repository folder',
       ]);
       final stdoutFuture = process.stdout.transform(utf8.decoder).join();
       final stderrFuture = process.stderr.drain<void>();

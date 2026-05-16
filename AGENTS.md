@@ -5,10 +5,10 @@ This file provides guidance to agents working in this repository.
 ## Project Overview
 
 **Codebase Captain** is a local-first Flutter desktop application for codebase
-analysis and developer review. It opens a repository from disk, runs local
-analysis plus IBM Bob Shell prompts when Bob is configured, and stores all
-generated artifacts inside the analyzed repository's `.codebase_captain/`
-directory.
+analysis and developer review. It opens a repository from disk or clones an
+external Git URI into a local folder, runs local analysis plus IBM Bob Shell
+prompts when Bob is configured, and stores all generated artifacts inside the
+analyzed repository's `.codebase_captain/` directory.
 
 The project has moved beyond the original MVP. In addition to repository
 overview, app map, frequency analysis, and Git story reports, it now includes
@@ -22,7 +22,8 @@ recent projects, language selection, and generated-information cleanup.
 - **IBM Bob Shell** - External CLI dependency for generated and enriched
   analysis
 - **JSON** - Local report and settings storage format
-- **Git CLI** - Local history inspection for Git Story and repository metadata
+- **Git CLI** - External clone support, local history inspection for Git Story,
+  and repository metadata
 
 ### Architecture
 
@@ -49,6 +50,7 @@ lib/
     |   |-- app_controller.dart        # Main ChangeNotifier state controller
     |   |-- bob_client.dart            # Bob Shell subprocess abstraction
     |   |-- local_analysis_service.dart
+    |   |-- repository_clone_service.dart # External Git clone support
     |   |-- report_repository.dart
     |   |-- app_settings_store.dart
     |   |-- bob_setup_store.dart
@@ -68,6 +70,9 @@ Screens should observe the controller and delegate work back to it.
 ### Repository And Setup
 
 - Bob setup supports API-key storage, health checks, and inspection mode.
+- Repository selection supports local folders by default or an external Git URI
+  cloned into a user-selected local parent folder. The default clone parent is
+  `~/Documents/codebase_captain_cloned_repos/`.
 - Repository opening prepares `.codebase_captain/`, loads existing reports,
   remembers recent projects, detects Git repositories, detects `AGENTS.md`, and
   offers to add `.codebase_captain/` to the target repo `.gitignore`.
@@ -214,6 +219,7 @@ cleanup:
 
 - Flutter SDK with Dart `^3.11.4`
 - Linux desktop environment for the primary supported target
+- Git CLI available on `PATH` for external repository cloning and Git Story
 - IBM Bob Shell available as `bob` on `PATH` for generated analysis
 - IBM Bob API key for non-interactive Bob usage
 

@@ -14,7 +14,8 @@ classification, test/debrief refinement, and final report refinement.
 
 1. Configure IBM Bob with an API key, or continue in inspection mode to view
    existing reports.
-2. Open a local repository from the Repository tab.
+2. Open a local repository from the Repository tab, or clone an external Git
+   URI into a local folder and open the cloned copy.
 3. Generate and confirm the Repo Overview. The confirmed overview becomes the
    trusted context for later prompts.
 4. Run selected analyses or perform a full analysis.
@@ -26,11 +27,14 @@ classification, test/debrief refinement, and final report refinement.
 
 ### Repository
 
-Opens a local repository, tracks recent projects, shows the report directory,
-Git detection, AGENTS.md detection, and shortcut status for each tab. Opening a
-repository prepares `.codebase_captain/`, loads existing reports, marks stale
-reports when the source fingerprint changes, and auto-generates missing local
-reports for App Map, Frequency Analysis, and Git Story.
+Opens a local repository or clones an external Git URI before opening the cloned
+copy. External clones default to `~/Documents/codebase_captain_cloned_repos/`,
+and the destination folder can be changed before cloning. The tab also tracks
+recent projects, shows the report directory, Git detection, AGENTS.md
+detection, and shortcut status for each tab. Opening a repository prepares
+`.codebase_captain/`, loads existing reports, marks stale reports when the
+source fingerprint changes, and auto-generates missing local reports for App
+Map, Frequency Analysis, and Git Story.
 
 This tab can also run the initial Bob overview or perform the full analysis. If
 the generated report folder is not ignored, the app offers to add
@@ -174,6 +178,7 @@ lib/
     |   |-- app_controller.dart
     |   |-- bob_client.dart
     |   |-- local_analysis_service.dart
+    |   |-- repository_clone_service.dart
     |   `-- report_repository.dart
     `-- ui/
         |-- screens/
@@ -184,6 +189,8 @@ lib/
 - `AppController` owns app state, tab selection, review state, async operation
   flow, and persistence orchestration.
 - `LocalAnalysisService` performs local analysis and owns Bob prompt generation.
+- `RepositoryCloneService` clones external Git URIs into local folders before
+  the regular repository-opening flow continues.
 - `ReportRepository` reads and writes `.codebase_captain/` report files.
 - `BobClient` abstracts the real Bob subprocess integration and test doubles.
 - UI screens observe `AppController` and keep business logic in services.
@@ -192,6 +199,7 @@ lib/
 
 - Flutter SDK with Dart `^3.11.4`
 - Linux desktop environment for the primary supported target
+- Git CLI available on `PATH` for external repository cloning and Git Story
 - IBM Bob Shell installed as `bob` on `PATH` for generated analysis
 - IBM Bob API key for non-interactive Bob usage
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/app_strings.dart';
 import '../../models/report_metadata.dart';
 import '../../services/app_controller.dart';
 import '../widgets/status_banner.dart';
@@ -15,12 +16,20 @@ class RepositoryScreen extends StatefulWidget {
 
 class _RepositoryScreenState extends State<RepositoryScreen> {
   late final TextEditingController _pathController;
+  late final TextEditingController _externalUriController;
+  late final TextEditingController _cloneDestinationController;
 
   @override
   void initState() {
     super.initState();
     _pathController = TextEditingController(
       text: widget.controller.repositoryPathDraft,
+    );
+    _externalUriController = TextEditingController(
+      text: widget.controller.externalRepositoryUriDraft,
+    );
+    _cloneDestinationController = TextEditingController(
+      text: widget.controller.cloneDestinationDraft,
     );
   }
 
@@ -30,11 +39,23 @@ class _RepositoryScreenState extends State<RepositoryScreen> {
     if (_pathController.text != widget.controller.repositoryPathDraft) {
       _pathController.text = widget.controller.repositoryPathDraft;
     }
+    if (_externalUriController.text !=
+        widget.controller.externalRepositoryUriDraft) {
+      _externalUriController.text =
+          widget.controller.externalRepositoryUriDraft;
+    }
+    if (_cloneDestinationController.text !=
+        widget.controller.cloneDestinationDraft) {
+      _cloneDestinationController.text =
+          widget.controller.cloneDestinationDraft;
+    }
   }
 
   @override
   void dispose() {
     _pathController.dispose();
+    _externalUriController.dispose();
+    _cloneDestinationController.dispose();
     super.dispose();
   }
 
@@ -67,6 +88,9 @@ class _RepositoryScreenState extends State<RepositoryScreen> {
                         : () {
                             widget.controller.newRepository();
                             _pathController.clear();
+                            _externalUriController.clear();
+                            _cloneDestinationController.text =
+                                widget.controller.cloneDestinationDraft;
                           },
                     icon: const Icon(Icons.add),
                     label: Text(strings.newLabel),
@@ -98,42 +122,36 @@ class _RepositoryScreenState extends State<RepositoryScreen> {
           ),
           const SizedBox(height: 16),
         ],
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _pathController,
-                decoration: InputDecoration(
-                  labelText: strings.localRepositoryFolder,
-                  prefixIcon: const Icon(Icons.folder_outlined),
-                ),
-                onChanged: widget.controller.setRepositoryPathDraft,
-                onSubmitted: (_) => widget.controller.openRepository(),
-              ),
+        DropdownButtonFormField<RepositoryOpenMode>(
+          key: ValueKey(widget.controller.repositoryOpenMode),
+          initialValue: widget.controller.repositoryOpenMode,
+          decoration: InputDecoration(
+            labelText: strings.repositorySource,
+            prefixIcon: const Icon(Icons.source_outlined),
+          ),
+          items: [
+            DropdownMenuItem(
+              value: RepositoryOpenMode.local,
+              child: Text(strings.localRepository),
             ),
-            const SizedBox(width: 10),
-            OutlinedButton.icon(
-              onPressed: widget.controller.isBusy
-                  ? null
-                  : () async {
-                      await widget.controller.pickRepositoryFolder();
-                      _pathController.text =
-                          widget.controller.repositoryPathDraft;
-                    },
-              icon: const Icon(Icons.folder_open),
-              label: Text(strings.browse),
-            ),
-            const SizedBox(width: 10),
-            FilledButton.icon(
-              onPressed: widget.controller.isBusy
-                  ? null
-                  : widget.controller.openRepository,
-              icon: const Icon(Icons.input),
-              label: Text(strings.open),
+            DropdownMenuItem(
+              value: RepositoryOpenMode.external,
+              child: Text(strings.externalRepository),
             ),
           ],
+          onChanged: widget.controller.isBusy
+              ? null
+              : (mode) {
+                  if (mode != null) {
+                    widget.controller.setRepositoryOpenMode(mode);
+                  }
+                },
         ),
+        const SizedBox(height: 12),
+        if (widget.controller.repositoryOpenMode == RepositoryOpenMode.local)
+          _localRepositoryFields(strings)
+        else
+          _externalRepositoryFields(strings),
         if (widget.controller.recentProjects.isNotEmpty) ...[
           const SizedBox(height: 18),
           _RecentProjects(controller: widget.controller),
@@ -146,6 +164,105 @@ class _RepositoryScreenState extends State<RepositoryScreen> {
           )
         else
           _ProjectSummary(controller: widget.controller),
+      ],
+    );
+  }
+
+  Widget _localRepositoryFields(AppStrings strings) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _pathController,
+            decoration: InputDecoration(
+              labelText: strings.localRepositoryFolder,
+              prefixIcon: const Icon(Icons.folder_outlined),
+            ),
+            onChanged: widget.controller.setRepositoryPathDraft,
+            onSubmitted: (_) => widget.controller.openRepository(),
+          ),
+        ),
+        const SizedBox(width: 10),
+        OutlinedButton.icon(
+          onPressed: widget.controller.isBusy
+              ? null
+              : () async {
+                  await widget.controller.pickRepositoryFolder();
+                  _pathController.text = widget.controller.repositoryPathDraft;
+                },
+          icon: const Icon(Icons.folder_open),
+          label: Text(strings.browse),
+        ),
+        const SizedBox(width: 10),
+        FilledButton.icon(
+          onPressed: widget.controller.isBusy
+              ? null
+              : widget.controller.openRepository,
+          icon: const Icon(Icons.input),
+          label: Text(strings.open),
+        ),
+      ],
+    );
+  }
+
+  Widget _externalRepositoryFields(AppStrings strings) {
+    return Column(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _externalUriController,
+                decoration: InputDecoration(
+                  labelText: strings.externalRepositoryUri,
+                  prefixIcon: const Icon(Icons.link),
+                ),
+                onChanged: widget.controller.setExternalRepositoryUriDraft,
+                onSubmitted: (_) => widget.controller.openRepository(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            FilledButton.icon(
+              onPressed: widget.controller.isBusy
+                  ? null
+                  : widget.controller.openRepository,
+              icon: const Icon(Icons.cloud_download_outlined),
+              label: Text(strings.cloneAndOpen),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _cloneDestinationController,
+                decoration: InputDecoration(
+                  labelText: strings.cloneDestinationFolder,
+                  helperText: strings.cloneDestinationHelp,
+                  prefixIcon: const Icon(Icons.folder_copy_outlined),
+                ),
+                onChanged: widget.controller.setCloneDestinationDraft,
+                onSubmitted: (_) => widget.controller.openRepository(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              onPressed: widget.controller.isBusy
+                  ? null
+                  : () async {
+                      await widget.controller.pickCloneDestinationFolder();
+                      _cloneDestinationController.text =
+                          widget.controller.cloneDestinationDraft;
+                    },
+              icon: const Icon(Icons.folder_open),
+              label: Text(strings.browse),
+            ),
+          ],
+        ),
       ],
     );
   }

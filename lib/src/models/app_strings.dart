@@ -182,10 +182,24 @@ class AppStrings {
     'Inspection mode is active. Existing .codebase_captain reports can be opened, but Bob analysis is disabled.',
     'El modo inspección está activo. Se pueden abrir informes existentes de .codebase_captain, pero el análisis con Bob está desactivado.',
   );
+  String get repositorySource =>
+      _pick('Repository source', 'Origen del repositorio');
+  String get localRepository => _pick('Local repository', 'Repositorio local');
+  String get externalRepository =>
+      _pick('External repository URI', 'URI de repositorio externo');
   String get localRepositoryFolder =>
       _pick('Local repository folder', 'Carpeta local del repositorio');
+  String get externalRepositoryUri =>
+      _pick('External repository URI', 'URI de repositorio externo');
+  String get cloneDestinationFolder =>
+      _pick('Clone destination folder', 'Carpeta de destino para clonar');
+  String get cloneDestinationHelp => _pick(
+    'Default: ~/Documents/codebase_captain_cloned_repos/',
+    'Predeterminado: ~/Documents/codebase_captain_cloned_repos/',
+  );
   String get browse => _pick('Browse', 'Examinar');
   String get open => _pick('Open', 'Abrir');
+  String get cloneAndOpen => _pick('Clone and Open', 'Clonar y abrir');
   String get openRepositoryToCreateReports => _pick(
     'Open a repository to create or load .codebase_captain JSON reports.',
     'Abre un repositorio para crear o cargar informes JSON de .codebase_captain.',
@@ -449,6 +463,14 @@ class AppStrings {
     'Enter or select a repository folder.',
     'Ingresa o selecciona una carpeta de repositorio.',
   );
+  String get enterExternalRepositoryUri => _pick(
+    'Enter an external repository URI.',
+    'Ingresa un URI de repositorio externo.',
+  );
+  String get enterCloneDestinationFolder => _pick(
+    'Enter or select a clone destination folder.',
+    'Ingresa o selecciona una carpeta de destino para clonar.',
+  );
   String get openRepositoryBeforeAnalysis => _pick(
     'Open a repository before running analysis.',
     'Abre un repositorio antes de ejecutar el análisis.',
@@ -474,6 +496,8 @@ class AppStrings {
     'Opening repository and running local analysis',
     'Abriendo repositorio y ejecutando análisis local',
   );
+  String get cloningRepository =>
+      _pick('Cloning repository', 'Clonando repositorio');
   String get generatingRepoOverview =>
       _pick('Generating repo overview', 'Generando resumen del repositorio');
   String get savingConfirmedOverview =>
