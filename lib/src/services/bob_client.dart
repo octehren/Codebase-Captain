@@ -138,7 +138,7 @@ class RealBobClient implements BobClient {
         args,
         timeout: request.timeout,
         environment: {'BOBSHELL_API_KEY': apiKey},
-        workingDirectory: _workspaceDirectory.path,
+        workingDirectory: includedDirectory ?? _workspaceDirectory.path,
       );
 
       _debugBob(requestId, 'Received Bob process result.');

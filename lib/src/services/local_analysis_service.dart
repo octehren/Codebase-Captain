@@ -45,6 +45,11 @@ class LocalAnalysisService {
   }
 
   Future<RepoOverviewReport> generateRepoOverview(String repositoryPath) async {
+    final hasAgentsMd = await File('$repositoryPath/AGENTS.md').exists();
+    final agentsGuidance = hasAgentsMd
+        ? '\n\nIMPORTANT: AGENTS.md exists in this repository. Use it as authoritative guidance about the project\'s architecture, conventions, and development practices.'
+        : '\n\nNote: No AGENTS.md file found in this repository. Analysis will proceed without project-specific guidance.';
+    
     final prompt = '''
 Analyze this repository and return strict JSON with this schema:
 {
@@ -53,7 +58,7 @@ Analyze this repository and return strict JSON with this schema:
   "mainFeatures": ["each item 1 to 6 sentences"],
   "mainRequirements": ["each item 1 to 6 sentences"],
   "uncertaintyNotes": ["facts you could not determine confidently"]
-}
+}$agentsGuidance
 ''';
 
     final result = await _bobClient.runPrompt(
@@ -186,6 +191,10 @@ Analyze this repository and return strict JSON with this schema:
         uncertaintyNotes: _stringList(cached['uncertaintyNotes']),
       );
     } else {
+      final hasAgentsMd = await File('$repositoryPath/AGENTS.md').exists();
+      final agentsGuidance = hasAgentsMd
+          ? '\n\nIMPORTANT: AGENTS.md exists in this repository. Respect its architectural guidance and naming conventions.'
+          : '';
       final contents = await _readLimited(file, maxBytes: 12000);
       final prompt =
           '''
@@ -202,7 +211,7 @@ ${confirmedOverview?.toJson() ?? const {}}
 File: ${item.path}
 Type: ${item.type.key}
 Content:
-${contents.replaceAll('```', "'''")}
+${contents.replaceAll('```', "'''")}$agentsGuidance
 ''';
       final result = await _bobClient.runPrompt(
         BobPromptRequest(
@@ -750,6 +759,10 @@ ${contents.replaceAll('```', "'''")}
     required GitStoryReport? gitStory,
     required List<TabConfirmationState> tabStates,
   }) async {
+    final hasAgentsMd = await File('$repositoryPath/AGENTS.md').exists();
+    final agentsGuidance = hasAgentsMd
+        ? '\n\nIMPORTANT: AGENTS.md was present in this repository. Its guidance should be reflected in the preserved confirmed content.'
+        : '';
     final overviewContent = repoOverview?.confirmed ?? repoOverview?.generated;
     final payload = <String, Object?>{
       'confirmedRepoOverview': overviewContent?.toJson(),
@@ -784,7 +797,7 @@ Return strict JSON:
 }
 
 Evidence:
-${const JsonEncoder.withIndent('  ').convert(payload)}
+${const JsonEncoder.withIndent('  ').convert(payload)}$agentsGuidance
 ''';
 
     final result = await _bobClient.runPrompt(
@@ -840,6 +853,10 @@ ${const JsonEncoder.withIndent('  ').convert(payload)}
     String repositoryPath,
     MApiReport report,
   ) async {
+    final hasAgentsMd = await File('$repositoryPath/AGENTS.md').exists();
+    final agentsGuidance = hasAgentsMd
+        ? '\n\nIMPORTANT: AGENTS.md exists in this repository. Respect its security guidelines and architectural patterns.'
+        : '';
     final prompt =
         '''
 Classify only the routes in this local extraction. Do not invent routes.
@@ -860,7 +877,7 @@ Return strict JSON:
 }
 
 Routes:
-${const JsonEncoder.withIndent(' ').convert(report.routes.map((route) => route.toJson()).toList())}
+${const JsonEncoder.withIndent(' ').convert(report.routes.map((route) => route.toJson()).toList())}$agentsGuidance
 ''';
     final result = await _bobClient.runPrompt(
       BobPromptRequest(
@@ -924,6 +941,10 @@ ${const JsonEncoder.withIndent(' ').convert(report.routes.map((route) => route.t
     TestTesterReport report,
     List<String> confirmedRequirements,
   ) async {
+    final hasAgentsMd = await File('$repositoryPath/AGENTS.md').exists();
+    final agentsGuidance = hasAgentsMd
+        ? '\n\nIMPORTANT: AGENTS.md exists in this repository. Respect its testing conventions and architectural patterns.'
+        : '';
     final payload = {
       'testFiles': report.testFiles.take(120).toList(),
       'frameworks': report.frameworks,
@@ -953,7 +974,7 @@ Return strict JSON:
 }
 
 Evidence:
-${const JsonEncoder.withIndent('  ').convert(payload)}
+${const JsonEncoder.withIndent('  ').convert(payload)}$agentsGuidance
 ''';
     final result = await _bobClient.runPrompt(
       BobPromptRequest(
@@ -1008,6 +1029,10 @@ ${const JsonEncoder.withIndent('  ').convert(payload)}
     String repositoryPath,
     CodebaseDebriefReport report,
   ) async {
+    final hasAgentsMd = await File('$repositoryPath/AGENTS.md').exists();
+    final agentsGuidance = hasAgentsMd
+        ? '\n\nIMPORTANT: AGENTS.md exists in this repository. Respect its architectural patterns and development conventions.'
+        : '';
     final payload = {
       'grade': report.grade,
       'summary': report.summary,
@@ -1047,7 +1072,7 @@ Return strict JSON:
 }
 
 Evidence:
-${const JsonEncoder.withIndent('  ').convert(payload)}
+${const JsonEncoder.withIndent('  ').convert(payload)}$agentsGuidance
 ''';
     final result = await _bobClient.runPrompt(
       BobPromptRequest(
