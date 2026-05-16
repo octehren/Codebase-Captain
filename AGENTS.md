@@ -100,7 +100,8 @@ Screens should observe the controller and delegate work back to it.
   graceful uncertainty notes for non-Git folders.
 - **Naval Band**: local static launch analysis, focused first on FastAPI
   `FastAPI()` app objects and uvicorn commands, plus runtime spin up/down with
-  offline/booting up/online feedback.
+  offline/booting up/online feedback. Users can manually override detected
+  commands and reset back to the detected command.
 - **M-API**: local inbound route and outbound HTTP request extraction, existing
   OpenAPI discovery, draft OpenAPI generation, optional Bob route exposure
   enrichment, and user-editable auth/exposure notes.

@@ -740,6 +740,67 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateNavalBandEntrypointCommand({
+    required String entrypointId,
+    required String command,
+  }) async {
+    final path = repositoryPath;
+    final report = navalBandReport;
+    final trimmed = command.trim();
+    if (path == null || report == null) {
+      return;
+    }
+    if (trimmed.isEmpty) {
+      errorMessage = strings.commandCannotBeEmpty;
+      notifyListeners();
+      return;
+    }
+    final updated = report.copyWith(
+      metadata: report.metadata.copyWith(
+        reviewedAt: DateTime.now(),
+        source: ReportSource.userEdited,
+      ),
+      entrypoints: report.entrypoints
+          .map(
+            (entrypoint) => entrypoint.id == entrypointId
+                ? entrypoint.copyWith(commandOverride: trimmed)
+                : entrypoint,
+          )
+          .toList(growable: false),
+    );
+    navalBandReport = updated;
+    selectedNavalBandEntrypointId = entrypointId;
+    errorMessage = null;
+    await _reports.saveNavalBandReport(path, updated);
+    notifyListeners();
+  }
+
+  Future<void> resetNavalBandEntrypointCommand(String entrypointId) async {
+    final path = repositoryPath;
+    final report = navalBandReport;
+    if (path == null || report == null) {
+      return;
+    }
+    final updated = report.copyWith(
+      metadata: report.metadata.copyWith(
+        reviewedAt: DateTime.now(),
+        source: ReportSource.userEdited,
+      ),
+      entrypoints: report.entrypoints
+          .map(
+            (entrypoint) => entrypoint.id == entrypointId
+                ? entrypoint.copyWith(clearCommandOverride: true)
+                : entrypoint,
+          )
+          .toList(growable: false),
+    );
+    navalBandReport = updated;
+    selectedNavalBandEntrypointId = entrypointId;
+    errorMessage = null;
+    await _reports.saveNavalBandReport(path, updated);
+    notifyListeners();
+  }
+
   Future<void> spinUpNavalBandApp() async {
     final path = repositoryPath;
     if (path == null) {

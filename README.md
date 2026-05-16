@@ -84,7 +84,9 @@ pass focuses on FastAPI by finding Python `FastAPI()` app objects and producing
 uvicorn-compatible commands such as `python -m uvicorn app.main:app --reload`.
 
 From this tab the analyzed app can be spun up or down locally. Runtime state is
-shown as offline, booting up, or online.
+shown as offline, booting up, or online. Detected commands can be manually
+edited before launch, with the original detected command kept available for
+reset.
 
 ### M-API
 

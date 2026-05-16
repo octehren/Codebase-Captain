@@ -958,19 +958,71 @@ app = FastAPI()
 
     expect(controller.navalBandReport?.entrypoints, hasLength(1));
     expect(controller.navalBandRuntimeStatus, NavalBandRuntimeStatus.offline);
+    final entrypointId = controller.navalBandReport!.entrypoints.single.id;
+
+    await controller.updateNavalBandEntrypointCommand(
+      entrypointId: entrypointId,
+      command: 'python -m uvicorn main:app --host "127.0.0.1" --port 8123',
+    );
+
+    final editedEntrypoint = controller.navalBandReport!.entrypoints.single;
+    expect(editedEntrypoint.commandPreview, contains('--port 8123'));
+    expect(editedEntrypoint.effectiveExecutable, 'python');
+    expect(editedEntrypoint.effectiveArguments, [
+      '-m',
+      'uvicorn',
+      'main:app',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '8123',
+    ]);
 
     await controller.spinUpNavalBandApp();
 
     expect(controller.navalBandRuntimeStatus, NavalBandRuntimeStatus.online);
-    expect(
-      runtime.startedEntrypoints.single.commandPreview,
-      contains('uvicorn'),
+    expect(runtime.startedEntrypoints.single.commandPreview, contains('8123'));
+
+    final persisted = await FileReportRepository().loadNavalBandReport(
+      repo.path,
     );
+    expect(persisted?.entrypoints.single.commandOverride, contains('8123'));
 
     await controller.spinDownNavalBandApp();
 
     expect(controller.navalBandRuntimeStatus, NavalBandRuntimeStatus.offline);
     expect(runtime.session.killed, isTrue);
+  });
+
+  test('Naval Band command edits can be reset to detected command', () async {
+    final temp = await Directory.systemTemp.createTemp(
+      'captain_naval_band_reset_test_',
+    );
+    addTearDown(() => temp.delete(recursive: true));
+    final repo = Directory('${temp.path}/repo')..createSync();
+    File('${repo.path}/main.py').writeAsStringSync('''
+from fastapi import FastAPI
+app = FastAPI()
+''');
+    final controller = await _controller(temp);
+    controller.setRepositoryPathDraft(repo.path);
+    await controller.openRepository();
+    final entrypointId = controller.navalBandReport!.entrypoints.single.id;
+
+    await controller.updateNavalBandEntrypointCommand(
+      entrypointId: entrypointId,
+      command: 'uvicorn main:app --reload --port 9000',
+    );
+    expect(
+      controller.navalBandReport!.entrypoints.single.hasCommandOverride,
+      isTrue,
+    );
+
+    await controller.resetNavalBandEntrypointCommand(entrypointId);
+
+    final entrypoint = controller.navalBandReport!.entrypoints.single;
+    expect(entrypoint.hasCommandOverride, isFalse);
+    expect(entrypoint.commandPreview, entrypoint.detectedCommandPreview);
   });
 
   test('Bob activity flag stays on while a prompt is running', () async {

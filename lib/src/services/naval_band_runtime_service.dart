@@ -25,8 +25,8 @@ class ProcessNavalBandRuntimeService implements NavalBandRuntimeService {
     required NavalBandEntrypoint entrypoint,
   }) async {
     final process = await Process.start(
-      entrypoint.executable,
-      entrypoint.arguments,
+      entrypoint.effectiveExecutable,
+      entrypoint.effectiveArguments,
       workingDirectory: entrypoint.workingDirectory.isEmpty
           ? repositoryPath
           : entrypoint.workingDirectory,

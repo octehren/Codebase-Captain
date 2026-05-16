@@ -449,6 +449,13 @@ class AppStrings {
   String get detectedEntrypoints =>
       _pick('Detected entrypoints', 'Puntos de entrada detectados');
   String get command => _pick('Command', 'Comando');
+  String get detectedCommand => _pick('Detected command', 'Comando detectado');
+  String get saveCommand => _pick('Save Command', 'Guardar comando');
+  String get resetCommand => _pick('Reset Command', 'Restablecer comando');
+  String get commandCannotBeEmpty => _pick(
+    'Entrypoint command cannot be empty.',
+    'El comando de punto de entrada no puede estar vacío.',
+  );
   String get evidence => _pick('Evidence', 'Evidencia');
   String get confidence => _pick('Confidence', 'Confianza');
   String get spinUp => _pick('Spin Up', 'Arrancar');

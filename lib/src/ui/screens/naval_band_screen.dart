@@ -191,7 +191,7 @@ class _RuntimePill extends StatelessWidget {
   }
 }
 
-class _EntrypointTile extends StatelessWidget {
+class _EntrypointTile extends StatefulWidget {
   const _EntrypointTile({
     required this.controller,
     required this.entrypoint,
@@ -203,15 +203,50 @@ class _EntrypointTile extends StatelessWidget {
   final bool selected;
 
   @override
+  State<_EntrypointTile> createState() => _EntrypointTileState();
+}
+
+class _EntrypointTileState extends State<_EntrypointTile> {
+  late final TextEditingController _commandController;
+
+  @override
+  void initState() {
+    super.initState();
+    _commandController = TextEditingController(
+      text: widget.entrypoint.commandPreview,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _EntrypointTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.entrypoint.id != widget.entrypoint.id ||
+        oldWidget.entrypoint.commandPreview !=
+            widget.entrypoint.commandPreview) {
+      _commandController.text = widget.entrypoint.commandPreview;
+    }
+  }
+
+  @override
+  void dispose() {
+    _commandController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final entrypoint = widget.entrypoint;
     final strings = controller.strings;
     final scheme = Theme.of(context).colorScheme;
     return Material(
-      color: selected ? scheme.primary.withValues(alpha: 0.08) : scheme.surface,
+      color: widget.selected
+          ? scheme.primary.withValues(alpha: 0.08)
+          : scheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(8),
         side: BorderSide(
-          color: selected ? scheme.primary : scheme.outlineVariant,
+          color: widget.selected ? scheme.primary : scheme.outlineVariant,
         ),
       ),
       child: InkWell(
@@ -225,10 +260,12 @@ class _EntrypointTile extends StatelessWidget {
               Row(
                 children: [
                   Icon(
-                    selected
+                    widget.selected
                         ? Icons.radio_button_checked
                         : Icons.radio_button_unchecked,
-                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                    color: widget.selected
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -263,7 +300,58 @@ class _EntrypointTile extends StatelessWidget {
                 ).textTheme.labelMedium?.copyWith(color: scheme.primary),
               ),
               const SizedBox(height: 4),
-              SelectableText(entrypoint.commandPreview),
+              TextField(
+                controller: _commandController,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.terminal),
+                  suffixIcon: entrypoint.hasCommandOverride
+                      ? const Icon(Icons.edit_note)
+                      : null,
+                ),
+                onSubmitted: (value) =>
+                    controller.updateNavalBandEntrypointCommand(
+                      entrypointId: entrypoint.id,
+                      command: value,
+                    ),
+              ),
+              if (entrypoint.hasCommandOverride) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '${strings.detectedCommand}: ${entrypoint.detectedCommandPreview}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    onPressed: () =>
+                        controller.updateNavalBandEntrypointCommand(
+                          entrypointId: entrypoint.id,
+                          command: _commandController.text,
+                        ),
+                    icon: const Icon(Icons.save_outlined),
+                    label: Text(strings.saveCommand),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: entrypoint.hasCommandOverride
+                        ? () async {
+                            await controller.resetNavalBandEntrypointCommand(
+                              entrypoint.id,
+                            );
+                            _commandController.text =
+                                entrypoint.detectedCommandPreview;
+                          }
+                        : null,
+                    icon: const Icon(Icons.restore),
+                    label: Text(strings.resetCommand),
+                  ),
+                ],
+              ),
               if (entrypoint.evidence.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 Text(

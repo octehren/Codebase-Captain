@@ -11,6 +11,18 @@ class NavalBandReport {
   final List<NavalBandEntrypoint> entrypoints;
   final List<String> uncertaintyNotes;
 
+  NavalBandReport copyWith({
+    ReportMetadata? metadata,
+    List<NavalBandEntrypoint>? entrypoints,
+    List<String>? uncertaintyNotes,
+  }) {
+    return NavalBandReport(
+      metadata: metadata ?? this.metadata,
+      entrypoints: entrypoints ?? this.entrypoints,
+      uncertaintyNotes: uncertaintyNotes ?? this.uncertaintyNotes,
+    );
+  }
+
   Map<String, Object?> toJson() {
     return {
       'metadata': metadata.toJson(),
@@ -60,6 +72,7 @@ class NavalBandEntrypoint {
     required this.workingDirectory,
     required this.evidence,
     required this.confidence,
+    this.commandOverride,
   });
 
   final String id;
@@ -70,9 +83,50 @@ class NavalBandEntrypoint {
   final String workingDirectory;
   final List<String> evidence;
   final double confidence;
+  final String? commandOverride;
+
+  String get detectedCommandPreview {
+    return [executable, ...arguments.map(_quoteIfNeeded)].join(' ');
+  }
 
   String get commandPreview {
-    return [executable, ...arguments.map(_quoteIfNeeded)].join(' ');
+    final override = commandOverride?.trim();
+    return override == null || override.isEmpty
+        ? detectedCommandPreview
+        : override;
+  }
+
+  String get effectiveExecutable {
+    final parts = _splitCommand(commandPreview);
+    return parts.isEmpty ? executable : parts.first;
+  }
+
+  List<String> get effectiveArguments {
+    final parts = _splitCommand(commandPreview);
+    return parts.length <= 1 ? arguments : parts.sublist(1);
+  }
+
+  bool get hasCommandOverride {
+    return commandOverride != null && commandOverride!.trim().isNotEmpty;
+  }
+
+  NavalBandEntrypoint copyWith({
+    String? commandOverride,
+    bool clearCommandOverride = false,
+  }) {
+    return NavalBandEntrypoint(
+      id: id,
+      label: label,
+      framework: framework,
+      executable: executable,
+      arguments: arguments,
+      workingDirectory: workingDirectory,
+      evidence: evidence,
+      confidence: confidence,
+      commandOverride: clearCommandOverride
+          ? null
+          : commandOverride ?? this.commandOverride,
+    );
   }
 
   Map<String, Object?> toJson() {
@@ -85,6 +139,8 @@ class NavalBandEntrypoint {
       'workingDirectory': workingDirectory,
       'evidence': evidence,
       'confidence': confidence,
+      'detectedCommandPreview': detectedCommandPreview,
+      'commandOverride': commandOverride,
       'commandPreview': commandPreview,
     };
   }
@@ -99,6 +155,7 @@ class NavalBandEntrypoint {
       workingDirectory: json['workingDirectory'] as String? ?? '.',
       evidence: _stringList(json['evidence']),
       confidence: _double(json['confidence']) ?? 0,
+      commandOverride: json['commandOverride'] as String?,
     );
   }
 
@@ -107,6 +164,52 @@ class NavalBandEntrypoint {
       return '"${value.replaceAll('"', r'\"')}"';
     }
     return value;
+  }
+
+  static List<String> _splitCommand(String command) {
+    final parts = <String>[];
+    final buffer = StringBuffer();
+    String? quote;
+    var escaped = false;
+    for (final codeUnit in command.runes) {
+      final char = String.fromCharCode(codeUnit);
+      if (escaped) {
+        buffer.write(char);
+        escaped = false;
+        continue;
+      }
+      if (char == r'\') {
+        escaped = true;
+        continue;
+      }
+      if (quote != null) {
+        if (char == quote) {
+          quote = null;
+        } else {
+          buffer.write(char);
+        }
+        continue;
+      }
+      if (char == '"' || char == "'") {
+        quote = char;
+        continue;
+      }
+      if (char.trim().isEmpty) {
+        if (buffer.isNotEmpty) {
+          parts.add(buffer.toString());
+          buffer.clear();
+        }
+        continue;
+      }
+      buffer.write(char);
+    }
+    if (escaped) {
+      buffer.write(r'\');
+    }
+    if (buffer.isNotEmpty) {
+      parts.add(buffer.toString());
+    }
+    return parts;
   }
 }
 
