@@ -404,7 +404,7 @@ class _ProjectSummary extends StatelessWidget {
             Icon(
               controller.hasAgentsMd
                   ? Icons.description_outlined
-                  : Icons.description_off_outlined,
+                  : Icons.deselect_outlined,
               size: 16,
               color: controller.hasAgentsMd
                   ? Colors.green
