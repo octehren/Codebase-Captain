@@ -11,6 +11,7 @@ import 'final_report_review_screen.dart';
 import 'frequency_analysis_screen.dart';
 import 'git_story_screen.dart';
 import 'm_api_screen.dart';
+import 'naval_band_screen.dart';
 import 'placeholder_screen.dart';
 import 'repo_overview_screen.dart';
 import 'repository_screen.dart';
@@ -75,6 +76,7 @@ class AppShell extends StatelessWidget {
         controller: controller,
       ),
       AppSection.gitStory => GitStoryScreen(controller: controller),
+      AppSection.navalBand => NavalBandScreen(controller: controller),
       AppSection.mApi => MApiScreen(controller: controller),
       AppSection.testTester => TestTesterScreen(controller: controller),
       AppSection.codebaseDebrief => CodebaseDebriefScreen(
@@ -143,6 +145,19 @@ class _Sidebar extends StatelessWidget {
             children: [
               Icon(Icons.anchor, color: scheme.primary),
               const SizedBox(width: 10),
+              if (controller.isBobBusy) ...[
+                Tooltip(
+                  message: strings.bobRunning,
+                  child: SizedBox.square(
+                    dimension: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: Text(
                   strings.appName,
@@ -278,6 +293,7 @@ class _NavButton extends StatelessWidget {
       AppSection.appMap => Icons.account_tree_outlined,
       AppSection.frequencyAnalysis => Icons.hub_outlined,
       AppSection.gitStory => Icons.commit_outlined,
+      AppSection.navalBand => Icons.sensors_outlined,
       AppSection.finalReport => Icons.fact_check_outlined,
       AppSection.bobMessages => Icons.mark_chat_unread_outlined,
       AppSection.mApi => Icons.map_outlined,

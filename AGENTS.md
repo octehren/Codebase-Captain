@@ -14,7 +14,8 @@ The project has moved beyond the original MVP. In addition to repository
 overview, app map, frequency analysis, and Git story reports, it now includes
 M-API analysis, Test Tester, Codebase Debrief, final report review/export,
 Bob message logging, source-staleness tracking, AGENTS.md-aware Bob prompts,
-recent projects, language selection, and generated-information cleanup.
+recent projects, language selection, Naval Band entrypoint detection/runtime
+control, and generated-information cleanup.
 
 ### Core Technologies
 
@@ -24,6 +25,7 @@ recent projects, language selection, and generated-information cleanup.
 - **JSON** - Local report and settings storage format
 - **Git CLI** - External clone support, local history inspection for Git Story,
   and repository metadata
+- **Process APIs** - Local runtime launch/stop control for detected entrypoints
 
 ### Architecture
 
@@ -50,6 +52,7 @@ lib/
     |   |-- app_controller.dart        # Main ChangeNotifier state controller
     |   |-- bob_client.dart            # Bob Shell subprocess abstraction
     |   |-- local_analysis_service.dart
+    |   |-- naval_band_runtime_service.dart
     |   |-- repository_clone_service.dart # External Git clone support
     |   |-- report_repository.dart
     |   |-- app_settings_store.dart
@@ -77,8 +80,10 @@ Screens should observe the controller and delegate work back to it.
   remembers recent projects, detects Git repositories, detects `AGENTS.md`, and
   offers to add `.codebase_captain/` to the target repo `.gitignore`.
 - Opening a repository auto-generates missing local App Map, Frequency
-  Analysis, and Git Story reports.
+  Analysis, Git Story, and Naval Band reports.
 - Existing reports are marked stale when the source fingerprint changes.
+- The sidebar shows Bob activity beside the Codebase Captain logo while
+  Bob-backed work is running.
 
 ### Report Tabs
 
@@ -93,6 +98,9 @@ Screens should observe the controller and delegate work back to it.
   sorting, pagination, and suspected unused declared dependencies.
 - **Git Story**: local Git branch summaries and growth-heavy commits, with
   graceful uncertainty notes for non-Git folders.
+- **Naval Band**: local static launch analysis, focused first on FastAPI
+  `FastAPI()` app objects and uvicorn commands, plus runtime spin up/down with
+  offline/booting up/online feedback.
 - **M-API**: local inbound route and outbound HTTP request extraction, existing
   OpenAPI discovery, draft OpenAPI generation, optional Bob route exposure
   enrichment, and user-editable auth/exposure notes.
@@ -191,6 +199,7 @@ repository/
     |-- app_map.json
     |-- frequency_analysis.json
     |-- git_story.json
+    |-- naval_band.json
     |-- m_api.json
     |-- test_tester.json
     |-- codebase_debrief.json

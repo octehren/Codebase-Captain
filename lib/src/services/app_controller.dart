@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -14,6 +15,7 @@ import '../models/final_report.dart';
 import '../models/frequency_analysis.dart';
 import '../models/git_story.dart';
 import '../models/m_api.dart';
+import '../models/naval_band.dart';
 import '../models/project_metadata.dart';
 import '../models/repo_overview.dart';
 import '../models/report_metadata.dart';
@@ -24,6 +26,7 @@ import 'bob_client.dart';
 import 'bob_setup_store.dart';
 import 'folder_picker_service.dart';
 import 'local_analysis_service.dart';
+import 'naval_band_runtime_service.dart';
 import 'repository_clone_service.dart';
 import 'report_repository.dart';
 
@@ -33,6 +36,7 @@ enum AppSection {
   appMap('app_map', 'App Map'),
   frequencyAnalysis('frequency_analysis', 'Frequency Analysis'),
   gitStory('git_story', 'Git Story'),
+  navalBand('naval_band', 'Naval Band'),
   mApi('m_api', 'M-API'),
   testTester('test_tester', 'Test Tester'),
   codebaseDebrief('codebase_debrief', 'Codebase Debrief'),
@@ -56,6 +60,8 @@ enum AppSection {
 
 enum RepositoryOpenMode { local, external }
 
+enum NavalBandRuntimeStatus { offline, bootingUp, online }
+
 class AppController extends ChangeNotifier {
   AppController({
     required AppSettingsStore settingsStore,
@@ -65,13 +71,16 @@ class AppController extends ChangeNotifier {
     required LocalAnalysisService localAnalysis,
     required FolderPickerService folderPicker,
     RepositoryCloneService repositoryCloner = const GitRepositoryCloneService(),
+    NavalBandRuntimeService navalBandRuntime =
+        const ProcessNavalBandRuntimeService(),
   }) : _settingsStore = settingsStore,
        _setupStore = setupStore,
        _bobClient = bobClient,
        _reports = reports,
        _localAnalysis = localAnalysis,
        _folderPicker = folderPicker,
-       _repositoryCloner = repositoryCloner {
+       _repositoryCloner = repositoryCloner,
+       _navalBandRuntime = navalBandRuntime {
     _bobMessageSubscription = _bobClient.messages.listen(_recordBobMessage);
   }
 
@@ -82,7 +91,11 @@ class AppController extends ChangeNotifier {
   final LocalAnalysisService _localAnalysis;
   final FolderPickerService _folderPicker;
   final RepositoryCloneService _repositoryCloner;
+  final NavalBandRuntimeService _navalBandRuntime;
   late final StreamSubscription<BobMessage> _bobMessageSubscription;
+  NavalBandRuntimeSession? _navalBandSession;
+  int _bobActivityDepth = 0;
+  int _navalBandLaunchToken = 0;
 
   AppTheme selectedTheme = AppTheme.ibmLight;
   AppLanguage selectedLanguage = AppLanguage.english;
@@ -93,6 +106,7 @@ class AppController extends ChangeNotifier {
   AppMapReport? appMap;
   FrequencyAnalysisReport? frequencyAnalysis;
   GitStoryReport? gitStory;
+  NavalBandReport? navalBandReport;
   MApiReport? mApiReport;
   TestTesterReport? testTesterReport;
   CodebaseDebriefReport? codebaseDebriefReport;
@@ -107,12 +121,17 @@ class AppController extends ChangeNotifier {
   bool isBusy = false;
   bool generatedGitignoreOfferPending = false;
   bool bobMessageSessionPersisted = false;
+  bool isBobBusy = false;
   bool hasAgentsMd = false;
   int unreadBobMessageCount = 0;
   String? busyMessage;
   String? errorMessage;
   String? latestExportPath;
   String? generatedGitignoreOfferPath;
+  NavalBandRuntimeStatus navalBandRuntimeStatus =
+      NavalBandRuntimeStatus.offline;
+  String? selectedNavalBandEntrypointId;
+  String? navalBandRuntimeMessage;
   RepositoryOpenMode repositoryOpenMode = RepositoryOpenMode.local;
   String repositoryPathDraft = '';
   String externalRepositoryUriDraft = '';
@@ -181,7 +200,7 @@ class AppController extends ChangeNotifier {
   static const int _maxRecentProjects = 8;
 
   Future<void> initialize() async {
-    await _run(strings.loadingAppSettings, () async {
+    await _runWithBobActivity(strings.loadingAppSettings, () async {
       selectedTheme = await _settingsStore.loadTheme();
       selectedLanguage = await _settingsStore.loadLanguage();
       recentProjects = await _settingsStore.loadRecentProjects();
@@ -210,7 +229,7 @@ class AppController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _run(strings.checkingIbmBob, () async {
+    await _runWithBobActivity(strings.checkingIbmBob, () async {
       await _setupStore.writeApiKey(trimmed);
       hasSavedApiKey = true;
       inspectionMode = false;
@@ -219,7 +238,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> clearApiKey() async {
-    await _run(strings.clearingApiKey, () async {
+    await _runWithBobActivity(strings.clearingApiKey, () async {
       await _setupStore.clearApiKey();
       hasSavedApiKey = false;
       bobHealthStatus = await _bobClient.checkHealth();
@@ -227,7 +246,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> checkBob() async {
-    await _run(strings.checkingIbmBob, () async {
+    await _runWithBobActivity(strings.checkingIbmBob, () async {
       bobHealthStatus = await _bobClient.checkHealth();
       if (repositoryPath != null) {
         await _reports.saveBobSetupStatus(
@@ -307,6 +326,7 @@ class AppController extends ChangeNotifier {
     appMap = null;
     frequencyAnalysis = null;
     gitStory = null;
+    navalBandReport = null;
     mApiReport = null;
     testTesterReport = null;
     codebaseDebriefReport = null;
@@ -316,6 +336,10 @@ class AppController extends ChangeNotifier {
     repositoryPathDraft = '';
     externalRepositoryUriDraft = '';
     cloneDestinationDraft = GitRepositoryCloneService.defaultParentDirectory;
+    _killNavalBandSession();
+    navalBandRuntimeStatus = NavalBandRuntimeStatus.offline;
+    selectedNavalBandEntrypointId = null;
+    navalBandRuntimeMessage = null;
     generatedGitignoreOfferPending = false;
     generatedGitignoreOfferPath = null;
     selectedSection = AppSection.repository;
@@ -380,7 +404,7 @@ class AppController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _run(strings.generatingRepoOverview, () async {
+    await _runWithBobActivity(strings.generatingRepoOverview, () async {
       repoOverview = await _localAnalysis.generateRepoOverview(path);
       _setTabState(
         AppSection.repoOverview,
@@ -436,94 +460,105 @@ class AppController extends ChangeNotifier {
     if (path == null) {
       return;
     }
-    await _run(strings.runningSelectedAnalyses, () async {
-      var hasFailure = false;
-      if (selectedAnalysisTabs[AppSection.appMap] ?? false) {
-        hasFailure =
-            !await _runSelectedTabGeneration(path, AppSection.appMap, () async {
-              appMap = await _localAnalysis.generateAppMap(path);
-              return appMap!.metadata;
-            }) ||
-            hasFailure;
-      }
-      if (selectedAnalysisTabs[AppSection.frequencyAnalysis] ?? false) {
-        hasFailure =
-            !await _runSelectedTabGeneration(
-              path,
-              AppSection.frequencyAnalysis,
-              () async {
-                frequencyAnalysis = await _localAnalysis
-                    .generateFrequencyAnalysis(path);
-                return frequencyAnalysis!.metadata;
-              },
-            ) ||
-            hasFailure;
-      }
-      if (selectedAnalysisTabs[AppSection.gitStory] ?? false) {
-        hasFailure =
-            !await _runSelectedTabGeneration(
-              path,
-              AppSection.gitStory,
-              () async {
-                gitStory = await _localAnalysis.generateGitStory(path);
-                return gitStory!.metadata;
-              },
-            ) ||
-            hasFailure;
-      }
-      if (selectedAnalysisTabs[AppSection.mApi] ?? false) {
-        hasFailure =
-            !await _runSelectedTabGeneration(path, AppSection.mApi, () async {
-              mApiReport = await _localAnalysis.generateMApiReport(
+    await _runWithBobActivityIf(
+      canRunBob &&
+          ((selectedAnalysisTabs[AppSection.mApi] ?? false) ||
+              (selectedAnalysisTabs[AppSection.testTester] ?? false) ||
+              (selectedAnalysisTabs[AppSection.codebaseDebrief] ?? false)),
+      strings.runningSelectedAnalyses,
+      () async {
+        var hasFailure = false;
+        if (selectedAnalysisTabs[AppSection.appMap] ?? false) {
+          hasFailure =
+              !await _runSelectedTabGeneration(
                 path,
-                enrichWithBob: canRunBob,
-              );
-              return mApiReport!.metadata;
-            }) ||
-            hasFailure;
-      }
-      if (selectedAnalysisTabs[AppSection.testTester] ?? false) {
-        hasFailure =
-            !await _runSelectedTabGeneration(
-              path,
-              AppSection.testTester,
-              () async {
-                testTesterReport = await _localAnalysis
-                    .generateTestTesterReport(
-                      path,
-                      confirmedRequirements:
-                          repoOverview?.confirmed?.mainRequirements ??
-                          repoOverview?.generated.mainRequirements ??
-                          const [],
-                      enrichWithBob: canRunBob,
-                    );
-                return testTesterReport!.metadata;
-              },
-            ) ||
-            hasFailure;
-      }
-      if (selectedAnalysisTabs[AppSection.codebaseDebrief] ?? false) {
-        hasFailure =
-            !await _runSelectedTabGeneration(
-              path,
-              AppSection.codebaseDebrief,
-              () async {
-                codebaseDebriefReport = await _localAnalysis
-                    .generateCodebaseDebriefReport(
-                      path,
-                      enrichWithBob: canRunBob,
-                    );
-                return codebaseDebriefReport!.metadata;
-              },
-            ) ||
-            hasFailure;
-      }
-      await _reports.saveTabStates(path, tabStates);
-      if (hasFailure) {
-        errorMessage = strings.selectedAnalysesFailed;
-      }
-      selectedSection = AppSection.appMap;
-    });
+                AppSection.appMap,
+                () async {
+                  appMap = await _localAnalysis.generateAppMap(path);
+                  return appMap!.metadata;
+                },
+              ) ||
+              hasFailure;
+        }
+        if (selectedAnalysisTabs[AppSection.frequencyAnalysis] ?? false) {
+          hasFailure =
+              !await _runSelectedTabGeneration(
+                path,
+                AppSection.frequencyAnalysis,
+                () async {
+                  frequencyAnalysis = await _localAnalysis
+                      .generateFrequencyAnalysis(path);
+                  return frequencyAnalysis!.metadata;
+                },
+              ) ||
+              hasFailure;
+        }
+        if (selectedAnalysisTabs[AppSection.gitStory] ?? false) {
+          hasFailure =
+              !await _runSelectedTabGeneration(
+                path,
+                AppSection.gitStory,
+                () async {
+                  gitStory = await _localAnalysis.generateGitStory(path);
+                  return gitStory!.metadata;
+                },
+              ) ||
+              hasFailure;
+        }
+        if (selectedAnalysisTabs[AppSection.mApi] ?? false) {
+          hasFailure =
+              !await _runSelectedTabGeneration(path, AppSection.mApi, () async {
+                mApiReport = await _localAnalysis.generateMApiReport(
+                  path,
+                  enrichWithBob: canRunBob,
+                );
+                return mApiReport!.metadata;
+              }) ||
+              hasFailure;
+        }
+        if (selectedAnalysisTabs[AppSection.testTester] ?? false) {
+          hasFailure =
+              !await _runSelectedTabGeneration(
+                path,
+                AppSection.testTester,
+                () async {
+                  testTesterReport = await _localAnalysis
+                      .generateTestTesterReport(
+                        path,
+                        confirmedRequirements:
+                            repoOverview?.confirmed?.mainRequirements ??
+                            repoOverview?.generated.mainRequirements ??
+                            const [],
+                        enrichWithBob: canRunBob,
+                      );
+                  return testTesterReport!.metadata;
+                },
+              ) ||
+              hasFailure;
+        }
+        if (selectedAnalysisTabs[AppSection.codebaseDebrief] ?? false) {
+          hasFailure =
+              !await _runSelectedTabGeneration(
+                path,
+                AppSection.codebaseDebrief,
+                () async {
+                  codebaseDebriefReport = await _localAnalysis
+                      .generateCodebaseDebriefReport(
+                        path,
+                        enrichWithBob: canRunBob,
+                      );
+                  return codebaseDebriefReport!.metadata;
+                },
+              ) ||
+              hasFailure;
+        }
+        await _reports.saveTabStates(path, tabStates);
+        if (hasFailure) {
+          errorMessage = strings.selectedAnalysesFailed;
+        }
+        selectedSection = AppSection.appMap;
+      },
+    );
   }
 
   Future<bool> _runSelectedTabGeneration(
@@ -566,50 +601,59 @@ class AppController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _run(strings.performingFullAnalysis, () async {
-      final generatedSections = <AppSection>{};
-      String? overviewError;
-      if (canRunBob) {
-        try {
-          repoOverview = await _localAnalysis.generateRepoOverview(path);
-          generatedSections.add(AppSection.repoOverview);
-        } on AnalysisException catch (error) {
-          overviewError = error.message;
+    await _runWithBobActivityIf(
+      canRunBob,
+      strings.performingFullAnalysis,
+      () async {
+        final generatedSections = <AppSection>{};
+        String? overviewError;
+        if (canRunBob) {
+          try {
+            repoOverview = await _localAnalysis.generateRepoOverview(path);
+            generatedSections.add(AppSection.repoOverview);
+          } on AnalysisException catch (error) {
+            overviewError = error.message;
+          }
         }
-      }
-      appMap = await _localAnalysis.generateAppMap(path);
-      generatedSections.add(AppSection.appMap);
-      frequencyAnalysis = await _localAnalysis.generateFrequencyAnalysis(path);
-      generatedSections.add(AppSection.frequencyAnalysis);
-      gitStory = await _localAnalysis.generateGitStory(path);
-      generatedSections.add(AppSection.gitStory);
-      mApiReport = await _localAnalysis.generateMApiReport(
-        path,
-        enrichWithBob: canRunBob,
-      );
-      generatedSections.add(AppSection.mApi);
-      testTesterReport = await _localAnalysis.generateTestTesterReport(
-        path,
-        confirmedRequirements:
-            repoOverview?.confirmed?.mainRequirements ??
-            repoOverview?.generated.mainRequirements ??
-            const [],
-        enrichWithBob: canRunBob,
-      );
-      generatedSections.add(AppSection.testTester);
-      codebaseDebriefReport = await _localAnalysis
-          .generateCodebaseDebriefReport(path, enrichWithBob: canRunBob);
-      generatedSections.add(AppSection.codebaseDebrief);
-      await _saveGeneratedTabStates(path, generatedSections);
-      selectedSection = canRunBob && overviewError == null
-          ? AppSection.repoOverview
-          : AppSection.appMap;
-      if (overviewError != null) {
-        throw AnalysisException(
-          strings.localAnalysisCompletedBobFailed(overviewError),
+        appMap = await _localAnalysis.generateAppMap(path);
+        generatedSections.add(AppSection.appMap);
+        frequencyAnalysis = await _localAnalysis.generateFrequencyAnalysis(
+          path,
         );
-      }
-    });
+        generatedSections.add(AppSection.frequencyAnalysis);
+        gitStory = await _localAnalysis.generateGitStory(path);
+        generatedSections.add(AppSection.gitStory);
+        navalBandReport = await _localAnalysis.generateNavalBandReport(path);
+        selectedNavalBandEntrypointId =
+            navalBandReport!.entrypoints.firstOrNull?.id;
+        mApiReport = await _localAnalysis.generateMApiReport(
+          path,
+          enrichWithBob: canRunBob,
+        );
+        generatedSections.add(AppSection.mApi);
+        testTesterReport = await _localAnalysis.generateTestTesterReport(
+          path,
+          confirmedRequirements:
+              repoOverview?.confirmed?.mainRequirements ??
+              repoOverview?.generated.mainRequirements ??
+              const [],
+          enrichWithBob: canRunBob,
+        );
+        generatedSections.add(AppSection.testTester);
+        codebaseDebriefReport = await _localAnalysis
+            .generateCodebaseDebriefReport(path, enrichWithBob: canRunBob);
+        generatedSections.add(AppSection.codebaseDebrief);
+        await _saveGeneratedTabStates(path, generatedSections);
+        selectedSection = canRunBob && overviewError == null
+            ? AppSection.repoOverview
+            : AppSection.appMap;
+        if (overviewError != null) {
+          throw AnalysisException(
+            strings.localAnalysisCompletedBobFailed(overviewError),
+          );
+        }
+      },
+    );
   }
 
   Future<void> generateAppMap() async {
@@ -636,7 +680,7 @@ class AppController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _run(strings.enrichingFileSummary, () async {
+    await _runWithBobActivity(strings.enrichingFileSummary, () async {
       appMap = await _localAnalysis.enrichAppMapItem(
         repositoryPath: path,
         report: report,
@@ -679,12 +723,92 @@ class AppController extends ChangeNotifier {
     });
   }
 
+  Future<void> generateNavalBandReport() async {
+    final path = repositoryPath;
+    if (path == null) {
+      return;
+    }
+    await _run(strings.analyzingNavalBand, () async {
+      navalBandReport = await _localAnalysis.generateNavalBandReport(path);
+      selectedNavalBandEntrypointId =
+          navalBandReport!.entrypoints.firstOrNull?.id;
+    });
+  }
+
+  void selectNavalBandEntrypoint(String entrypointId) {
+    selectedNavalBandEntrypointId = entrypointId;
+    notifyListeners();
+  }
+
+  Future<void> spinUpNavalBandApp() async {
+    final path = repositoryPath;
+    if (path == null) {
+      errorMessage = strings.openRepositoryBeforeAnalysis;
+      notifyListeners();
+      return;
+    }
+    var report = navalBandReport;
+    if (report == null) {
+      await generateNavalBandReport();
+      report = navalBandReport;
+    }
+    final entrypoint =
+        report?.entrypointById(selectedNavalBandEntrypointId) ??
+        report?.entrypoints.firstOrNull;
+    if (entrypoint == null) {
+      errorMessage = strings.noNavalBandEntrypoints;
+      notifyListeners();
+      return;
+    }
+    _killNavalBandSession();
+    final launchToken = ++_navalBandLaunchToken;
+    navalBandRuntimeStatus = NavalBandRuntimeStatus.bootingUp;
+    navalBandRuntimeMessage = strings.navalBandBooting(
+      entrypoint.commandPreview,
+    );
+    errorMessage = null;
+    notifyListeners();
+    try {
+      final session = await _navalBandRuntime.start(
+        repositoryPath: path,
+        entrypoint: entrypoint,
+      );
+      if (launchToken != _navalBandLaunchToken) {
+        session.kill();
+        return;
+      }
+      _navalBandSession = session;
+      navalBandRuntimeStatus = NavalBandRuntimeStatus.online;
+      navalBandRuntimeMessage = strings.navalBandOnline(
+        entrypoint.commandPreview,
+      );
+      notifyListeners();
+      unawaited(_watchNavalBandSession(session));
+    } on Object catch (error) {
+      if (launchToken != _navalBandLaunchToken) {
+        return;
+      }
+      _navalBandSession = null;
+      navalBandRuntimeStatus = NavalBandRuntimeStatus.offline;
+      navalBandRuntimeMessage = strings.navalBandOffline;
+      errorMessage = error.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> spinDownNavalBandApp() async {
+    _killNavalBandSession();
+    navalBandRuntimeStatus = NavalBandRuntimeStatus.offline;
+    navalBandRuntimeMessage = strings.navalBandOffline;
+    notifyListeners();
+  }
+
   Future<void> generateMApiReport() async {
     final path = repositoryPath;
     if (path == null) {
       return;
     }
-    await _run(strings.generatingMApi, () async {
+    await _runWithBobActivityIf(canRunBob, strings.generatingMApi, () async {
       mApiReport = await _localAnalysis.generateMApiReport(
         path,
         enrichWithBob: canRunBob,
@@ -700,19 +824,23 @@ class AppController extends ChangeNotifier {
     if (path == null) {
       return;
     }
-    await _run(strings.generatingTestTester, () async {
-      testTesterReport = await _localAnalysis.generateTestTesterReport(
-        path,
-        confirmedRequirements:
-            repoOverview?.confirmed?.mainRequirements ??
-            repoOverview?.generated.mainRequirements ??
-            const [],
-        enrichWithBob: canRunBob,
-      );
-      await _saveGeneratedTabStates(path, {
-        AppSection.testTester,
-      }, selected: _tabState(AppSection.testTester)?.selected ?? false);
-    });
+    await _runWithBobActivityIf(
+      canRunBob,
+      strings.generatingTestTester,
+      () async {
+        testTesterReport = await _localAnalysis.generateTestTesterReport(
+          path,
+          confirmedRequirements:
+              repoOverview?.confirmed?.mainRequirements ??
+              repoOverview?.generated.mainRequirements ??
+              const [],
+          enrichWithBob: canRunBob,
+        );
+        await _saveGeneratedTabStates(path, {
+          AppSection.testTester,
+        }, selected: _tabState(AppSection.testTester)?.selected ?? false);
+      },
+    );
   }
 
   Future<void> generateCodebaseDebriefReport() async {
@@ -720,13 +848,17 @@ class AppController extends ChangeNotifier {
     if (path == null) {
       return;
     }
-    await _run(strings.generatingCodebaseDebrief, () async {
-      codebaseDebriefReport = await _localAnalysis
-          .generateCodebaseDebriefReport(path, enrichWithBob: canRunBob);
-      await _saveGeneratedTabStates(path, {
-        AppSection.codebaseDebrief,
-      }, selected: _tabState(AppSection.codebaseDebrief)?.selected ?? false);
-    });
+    await _runWithBobActivityIf(
+      canRunBob,
+      strings.generatingCodebaseDebrief,
+      () async {
+        codebaseDebriefReport = await _localAnalysis
+            .generateCodebaseDebriefReport(path, enrichWithBob: canRunBob);
+        await _saveGeneratedTabStates(path, {
+          AppSection.codebaseDebrief,
+        }, selected: _tabState(AppSection.codebaseDebrief)?.selected ?? false);
+      },
+    );
   }
 
   Future<void> updateMApiRoute({
@@ -941,7 +1073,7 @@ class AppController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _run(strings.refiningFinalReport, () async {
+    await _runWithBobActivity(strings.refiningFinalReport, () async {
       var current = report.copyWith(userEdits: userEdits.trim());
       await _reports.saveFinalReport(path, current);
       current = await _localAnalysis.refineFinalReport(
@@ -1004,6 +1136,7 @@ class AppController extends ChangeNotifier {
       appMap = null;
       frequencyAnalysis = null;
       gitStory = null;
+      navalBandReport = null;
       mApiReport = null;
       testTesterReport = null;
       codebaseDebriefReport = null;
@@ -1018,6 +1151,7 @@ class AppController extends ChangeNotifier {
         AppSection.testTester: true,
         AppSection.codebaseDebrief: true,
       };
+      selectedNavalBandEntrypointId = null;
       generatedGitignoreOfferPending = false;
       generatedGitignoreOfferPath = null;
     });
@@ -1036,6 +1170,7 @@ class AppController extends ChangeNotifier {
       AppSection.appMap => strings.appMap,
       AppSection.frequencyAnalysis => strings.frequencyAnalysis,
       AppSection.gitStory => strings.gitStory,
+      AppSection.navalBand => strings.navalBand,
       AppSection.mApi => strings.mApi,
       AppSection.testTester => strings.testTester,
       AppSection.codebaseDebrief => strings.codebaseDebrief,
@@ -1057,8 +1192,26 @@ class AppController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _killNavalBandSession();
     _bobMessageSubscription.cancel();
     super.dispose();
+  }
+
+  void _killNavalBandSession() {
+    _navalBandLaunchToken += 1;
+    _navalBandSession?.kill();
+    _navalBandSession = null;
+  }
+
+  Future<void> _watchNavalBandSession(NavalBandRuntimeSession session) async {
+    final exitCode = await session.exitCode;
+    if (_navalBandSession != session) {
+      return;
+    }
+    _navalBandSession = null;
+    navalBandRuntimeStatus = NavalBandRuntimeStatus.offline;
+    navalBandRuntimeMessage = strings.navalBandExited(exitCode);
+    notifyListeners();
   }
 
   Future<void> _loadReports(String path) async {
@@ -1066,6 +1219,9 @@ class AppController extends ChangeNotifier {
     appMap = await _reports.loadAppMap(path);
     frequencyAnalysis = await _reports.loadFrequencyAnalysis(path);
     gitStory = await _reports.loadGitStory(path);
+    navalBandReport = await _reports.loadNavalBandReport(path);
+    selectedNavalBandEntrypointId =
+        navalBandReport?.entrypoints.firstOrNull?.id;
     mApiReport = await _reports.loadMApiReport(path);
     testTesterReport = await _reports.loadTestTesterReport(path);
     codebaseDebriefReport = await _reports.loadCodebaseDebriefReport(path);
@@ -1097,6 +1253,11 @@ class AppController extends ChangeNotifier {
     if (gitStory == null) {
       gitStory = await _localAnalysis.generateGitStory(path);
       generatedSections.add(AppSection.gitStory);
+    }
+    if (navalBandReport == null) {
+      navalBandReport = await _localAnalysis.generateNavalBandReport(path);
+      selectedNavalBandEntrypointId =
+          navalBandReport!.entrypoints.firstOrNull?.id;
     }
     if (generatedSections.isNotEmpty) {
       await _saveGeneratedTabStates(path, generatedSections, selected: false);
@@ -1264,6 +1425,20 @@ class AppController extends ChangeNotifier {
       changed = true;
     }
 
+    final staleNavalBand = _staleMetadata(
+      navalBandReport?.metadata,
+      currentFingerprint,
+    );
+    if (staleNavalBand != null && navalBandReport != null) {
+      navalBandReport = NavalBandReport(
+        metadata: staleNavalBand,
+        entrypoints: navalBandReport!.entrypoints,
+        uncertaintyNotes: navalBandReport!.uncertaintyNotes,
+      );
+      await _reports.saveNavalBandReport(path, navalBandReport!);
+      changed = true;
+    }
+
     final staleMApi = _staleMetadata(mApiReport?.metadata, currentFingerprint);
     if (staleMApi != null && mApiReport != null) {
       mApiReport = mApiReport!.copyWith(metadata: staleMApi);
@@ -1365,6 +1540,8 @@ class AppController extends ChangeNotifier {
             snapshots[state.tabId] = gitStory!.toJson();
           }
           break;
+        case AppSection.navalBand:
+          break;
         case AppSection.mApi:
           if (mApiReport != null) {
             snapshots[state.tabId] = mApiReport!.toJson();
@@ -1400,6 +1577,8 @@ class AppController extends ChangeNotifier {
       ...?appMap?.metadata.uncertaintyNotes,
       ...?frequencyAnalysis?.metadata.uncertaintyNotes,
       ...?gitStory?.metadata.uncertaintyNotes,
+      ...?navalBandReport?.metadata.uncertaintyNotes,
+      ...?navalBandReport?.uncertaintyNotes,
       ...?mApiReport?.metadata.uncertaintyNotes,
       ...?mApiReport?.uncertaintyNotes,
       ...?testTesterReport?.metadata.uncertaintyNotes,
@@ -1422,6 +1601,9 @@ class AppController extends ChangeNotifier {
             ReportMetadata(generatedAt: DateTime.now()),
       AppSection.gitStory =>
         gitStory?.metadata ?? ReportMetadata(generatedAt: DateTime.now()),
+      AppSection.navalBand =>
+        navalBandReport?.metadata ??
+            ReportMetadata(generatedAt: DateTime.now()),
       AppSection.mApi =>
         mApiReport?.metadata ?? ReportMetadata(generatedAt: DateTime.now()),
       AppSection.testTester =>
@@ -1524,6 +1706,39 @@ class AppController extends ChangeNotifier {
       ..writeln('# Codebase Captain generated reports')
       ..writeln(generatedReportsIgnorePattern);
     await file.writeAsString(buffer.toString());
+  }
+
+  Future<void> _runWithBobActivityIf(
+    bool active,
+    String message,
+    AsyncCallback action,
+  ) async {
+    if (!active) {
+      await _run(message, action);
+      return;
+    }
+    await _runWithBobActivity(message, action);
+  }
+
+  Future<void> _runWithBobActivity(String message, AsyncCallback action) async {
+    await _withBobActivity(() => _run(message, action));
+  }
+
+  Future<T> _withBobActivity<T>(Future<T> Function() action) async {
+    _bobActivityDepth += 1;
+    if (_bobActivityDepth == 1) {
+      isBobBusy = true;
+      notifyListeners();
+    }
+    try {
+      return await action();
+    } finally {
+      _bobActivityDepth = max(0, _bobActivityDepth - 1);
+      if (_bobActivityDepth == 0) {
+        isBobBusy = false;
+        notifyListeners();
+      }
+    }
   }
 
   Future<void> _run(String message, AsyncCallback action) async {

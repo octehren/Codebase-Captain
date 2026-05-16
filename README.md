@@ -19,8 +19,10 @@ classification, test/debrief refinement, and final report refinement.
 3. Generate and confirm the Repo Overview. The confirmed overview becomes the
    trusted context for later prompts.
 4. Run selected analyses or perform a full analysis.
-5. Review, edit, confirm, or skip selected report tabs.
-6. Use Final Review to capture the selected reports, add user edits, optionally
+5. Use Naval Band to inspect detected launch commands and start or stop the
+   analyzed app locally when an entrypoint is available.
+6. Review, edit, confirm, or skip selected report tabs.
+7. Use Final Review to capture the selected reports, add user edits, optionally
    refine with Bob, and export Markdown or JSON.
 
 ## Tabs
@@ -34,7 +36,7 @@ recent projects, shows the report directory, Git detection, AGENTS.md
 detection, and shortcut status for each tab. Opening a repository prepares
 `.codebase_captain/`, loads existing reports, marks stale reports when the
 source fingerprint changes, and auto-generates missing local reports for App
-Map, Frequency Analysis, and Git Story.
+Map, Frequency Analysis, Git Story, and Naval Band.
 
 This tab can also run the initial Bob overview or perform the full analysis. If
 the generated report folder is not ignored, the app offers to add
@@ -74,6 +76,15 @@ Uses local Git commands to summarize repository history. It identifies the
 default branch, branch descriptions, changed files, and growth-heavy commits
 with insertions, deletions, and files changed. Non-Git folders produce a report
 with uncertainty notes instead of failing the app.
+
+### Naval Band
+
+Detects runnable entrypoint commands from static repository evidence. The first
+pass focuses on FastAPI by finding Python `FastAPI()` app objects and producing
+uvicorn-compatible commands such as `python -m uvicorn app.main:app --reload`.
+
+From this tab the analyzed app can be spun up or down locally. Runtime state is
+shown as offline, booting up, or online.
 
 ### M-API
 
@@ -123,6 +134,9 @@ Shows Bob request results and errors from the current app session, including
 repository context and output excerpts. Sessions can be persisted through the
 settings store for later inspection.
 
+The sidebar also shows a small activity indicator beside the Codebase Captain
+logo while Bob-backed work is running.
+
 ### Commodore Mode
 
 Placeholder tab for future automated code operations. It is intentionally not
@@ -148,6 +162,7 @@ repository/
     |-- app_map.json
     |-- frequency_analysis.json
     |-- git_story.json
+    |-- naval_band.json
     |-- m_api.json
     |-- test_tester.json
     |-- codebase_debrief.json
@@ -178,6 +193,7 @@ lib/
     |   |-- app_controller.dart
     |   |-- bob_client.dart
     |   |-- local_analysis_service.dart
+    |   |-- naval_band_runtime_service.dart
     |   |-- repository_clone_service.dart
     |   `-- report_repository.dart
     `-- ui/
@@ -189,6 +205,8 @@ lib/
 - `AppController` owns app state, tab selection, review state, async operation
   flow, and persistence orchestration.
 - `LocalAnalysisService` performs local analysis and owns Bob prompt generation.
+- `NavalBandRuntimeService` starts and stops analyzed-app entrypoints detected
+  by static launch analysis.
 - `RepositoryCloneService` clones external Git URIs into local folders before
   the regular repository-opening flow continues.
 - `ReportRepository` reads and writes `.codebase_captain/` report files.

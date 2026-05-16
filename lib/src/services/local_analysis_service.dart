@@ -9,6 +9,7 @@ import '../models/final_report.dart';
 import '../models/frequency_analysis.dart';
 import '../models/git_story.dart';
 import '../models/m_api.dart';
+import '../models/naval_band.dart';
 import '../models/repo_overview.dart';
 import '../models/report_metadata.dart';
 import '../models/tab_state.dart';
@@ -49,8 +50,9 @@ class LocalAnalysisService {
     final agentsGuidance = hasAgentsMd
         ? '\n\nIMPORTANT: AGENTS.md exists in this repository. Use it as authoritative guidance about the project\'s architecture, conventions, and development practices.'
         : '\n\nNote: No AGENTS.md file found in this repository. Analysis will proceed without project-specific guidance.';
-    
-    final prompt = '''
+
+    final prompt =
+        '''
 Analyze this repository and return strict JSON with this schema:
 {
   "classificationLabel": "short label",
@@ -401,6 +403,70 @@ ${contents.replaceAll('```', "'''")}$agentsGuidance
       growthCommits: growthCommits,
     );
     await _reports.saveGitStory(repositoryPath, report);
+    return report;
+  }
+
+  Future<NavalBandReport> generateNavalBandReport(String repositoryPath) async {
+    final root = Directory(repositoryPath);
+    if (!await root.exists()) {
+      throw AnalysisException('Repository folder does not exist.');
+    }
+
+    final hasFastApiDependency = await _declaresPythonDependency(
+      repositoryPath,
+      'fastapi',
+    );
+    final hasUvicornDependency = await _declaresPythonDependency(
+      repositoryPath,
+      'uvicorn',
+    );
+    final entrypoints = <NavalBandEntrypoint>[];
+    await for (final entity in root.list(recursive: true, followLinks: false)) {
+      if (entity is! File) {
+        continue;
+      }
+      final relative = _relativePath(repositoryPath, entity.path);
+      if (_isIgnoredPath(relative) || _extension(relative) != '.py') {
+        continue;
+      }
+      final contents = await _readLimited(entity, maxBytes: 200000);
+      entrypoints.addAll(
+        _fastApiEntrypoints(
+          repositoryPath,
+          relative,
+          contents,
+          hasFastApiDependency: hasFastApiDependency,
+          hasUvicornDependency: hasUvicornDependency,
+        ),
+      );
+    }
+
+    entrypoints.sort((a, b) {
+      final confidenceCompare = b.confidence.compareTo(a.confidence);
+      if (confidenceCompare != 0) {
+        return confidenceCompare;
+      }
+      return a.label.compareTo(b.label);
+    });
+
+    final uncertaintyNotes = entrypoints.isEmpty
+        ? const [
+            'No FastAPI app object was detected in Python files using local static analysis.',
+          ]
+        : const [
+            'Naval Band currently focuses on FastAPI app objects and uvicorn-compatible startup commands.',
+          ];
+    final report = NavalBandReport(
+      metadata: ReportMetadata(
+        generatedAt: DateTime.now(),
+        source: ReportSource.localAnalysis,
+        uncertaintyNotes: uncertaintyNotes,
+        sourceFingerprint: await _sourceFingerprint(repositoryPath),
+      ),
+      entrypoints: entrypoints,
+      uncertaintyNotes: uncertaintyNotes,
+    );
+    await _reports.saveNavalBandReport(repositoryPath, report);
     return report;
   }
 
@@ -2220,6 +2286,120 @@ ${const JsonEncoder.withIndent('  ').convert(payload)}$agentsGuidance
 
   String _broadSummary(String relative, AppMapItemType type) {
     return '${_briefSummary(relative, type)} This summary was generated from local filename, path, and lightweight content heuristics.';
+  }
+
+  List<NavalBandEntrypoint> _fastApiEntrypoints(
+    String repositoryPath,
+    String relative,
+    String contents, {
+    required bool hasFastApiDependency,
+    required bool hasUvicornDependency,
+  }) {
+    final assignments = RegExp(
+      r'\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*FastAPI\s*\(',
+    ).allMatches(contents);
+    if (assignments.isEmpty) {
+      return const [];
+    }
+
+    final importsFastApi = RegExp(
+      r'from\s+fastapi\s+import|import\s+fastapi\b',
+    ).hasMatch(contents);
+    final module = _pythonModuleName(relative);
+    final preferredPath = _isPreferredFastApiPath(relative);
+    return assignments
+        .map((match) {
+          final variable = match.group(1) ?? 'app';
+          final evidence = <String>[
+            '$relative declares $variable = FastAPI(...).',
+            if (importsFastApi) '$relative imports FastAPI.',
+            if (hasFastApiDependency)
+              'Repository declares a FastAPI dependency.',
+            if (hasUvicornDependency)
+              'Repository declares a uvicorn dependency.',
+          ];
+          var confidence = 0.70;
+          if (importsFastApi) {
+            confidence += 0.08;
+          }
+          if (hasFastApiDependency) {
+            confidence += 0.08;
+          }
+          if (hasUvicornDependency) {
+            confidence += 0.06;
+          }
+          if (preferredPath) {
+            confidence += 0.04;
+          }
+          return NavalBandEntrypoint(
+            id: 'fastapi:$module:$variable',
+            label: 'FastAPI $module:$variable',
+            framework: 'FastAPI',
+            executable: 'python',
+            arguments: ['-m', 'uvicorn', '$module:$variable', '--reload'],
+            workingDirectory: repositoryPath,
+            evidence: evidence,
+            confidence: min(confidence, 0.96),
+          );
+        })
+        .toList(growable: false);
+  }
+
+  String _pythonModuleName(String relative) {
+    var withoutExtension = relative.endsWith('.py')
+        ? relative.substring(0, relative.length - 3)
+        : relative;
+    if (withoutExtension.endsWith('/__init__')) {
+      withoutExtension = withoutExtension.substring(
+        0,
+        withoutExtension.length - '/__init__'.length,
+      );
+    }
+    return withoutExtension
+        .split('/')
+        .where((segment) => segment.isNotEmpty)
+        .join('.');
+  }
+
+  bool _isPreferredFastApiPath(String relative) {
+    return const {
+      'main.py',
+      'app.py',
+      'api.py',
+      'app/main.py',
+      'src/main.py',
+      'src/app.py',
+      'src/api.py',
+    }.contains(relative);
+  }
+
+  Future<bool> _declaresPythonDependency(
+    String repositoryPath,
+    String dependencyName,
+  ) async {
+    final normalized = dependencyName.toLowerCase();
+    final files = [
+      File('$repositoryPath/requirements.txt'),
+      File('$repositoryPath/requirements-dev.txt'),
+      File('$repositoryPath/pyproject.toml'),
+      File('$repositoryPath/Pipfile'),
+    ];
+    for (final file in files) {
+      if (!await file.exists()) {
+        continue;
+      }
+      final contents = (await _readLimited(
+        file,
+        maxBytes: 200000,
+      )).toLowerCase();
+      if (RegExp(
+        '(^|[^a-z0-9_-])${RegExp.escape(normalized)}([^a-z0-9_-]|\$)',
+        multiLine: true,
+      ).hasMatch(contents)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   bool _isIgnoredPath(String relative) {

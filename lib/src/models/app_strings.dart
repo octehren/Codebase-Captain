@@ -93,6 +93,7 @@ class AppStrings {
   String get frequencyAnalysis =>
       _pick('Frequency Analysis', 'Análisis de frecuencia');
   String get gitStory => _pick('Git Story', 'Historia de Git');
+  String get navalBand => _pick('Naval Band', 'Banda naval');
   String get bobMessages => _pick('Bob Messages', 'Mensajes de Bob');
   String get mApi => 'M-API';
   String get testTester => _pick('Test Tester', 'Probador de tests');
@@ -121,6 +122,10 @@ class AppStrings {
       'git_story' => _pick(
         'Inspect branches and high-churn commits using local Git history.',
         'Inspecciona ramas y commits de alto cambio usando el historial local de Git.',
+      ),
+      'naval_band' => _pick(
+        'Detect runnable entrypoint commands and control the analyzed app process.',
+        'Detecta comandos de arranque y controla el proceso de la app analizada.',
       ),
       'm_api' => _pick(
         'Map inbound routes, outbound HTTP calls, exposure classification, and draft OpenAPI output.',
@@ -435,6 +440,40 @@ class AppStrings {
 
   String get unknown => _pick('unknown', 'desconocida');
 
+  String get navalBandDescription => _pick(
+    'Static launch analysis for the selected repository. FastAPI detection looks for Python app objects that can be started with uvicorn.',
+    'Análisis estático de arranque para el repositorio seleccionado. La detección de FastAPI busca objetos de app de Python que se puedan iniciar con uvicorn.',
+  );
+  String get analyzeEntrypoints =>
+      _pick('Analyze Entrypoints', 'Analizar puntos de entrada');
+  String get detectedEntrypoints =>
+      _pick('Detected entrypoints', 'Puntos de entrada detectados');
+  String get command => _pick('Command', 'Comando');
+  String get evidence => _pick('Evidence', 'Evidencia');
+  String get confidence => _pick('Confidence', 'Confianza');
+  String get spinUp => _pick('Spin Up', 'Arrancar');
+  String get spinDown => _pick('Spin Down', 'Detener');
+  String get offline => _pick('Offline', 'Desconectada');
+  String get bootingUp => _pick('Booting up', 'Arrancando');
+  String get online => _pick('Online', 'En línea');
+  String get noNavalBandEntrypoints => _pick(
+    'No FastAPI entrypoint commands were detected.',
+    'No se detectaron comandos de entrada FastAPI.',
+  );
+  String get navalBandOffline => _pick(
+    'The analyzed app is offline.',
+    'La app analizada está desconectada.',
+  );
+  String navalBandBooting(String command) =>
+      _pick('Booting with $command', 'Arrancando con $command');
+  String navalBandOnline(String command) =>
+      _pick('Online with $command', 'En línea con $command');
+  String navalBandExited(int exitCode) => _pick(
+    'The analyzed app stopped with exit code $exitCode.',
+    'La app analizada se detuvo con código de salida $exitCode.',
+  );
+  String get bobRunning => _pick('Bob is running', 'Bob está ejecutándose');
+
   String get persistSession => _pick('Persist Session', 'Persistir sesión');
   String get sessionPersisted =>
       _pick('Session Persisted', 'Sesión persistida');
@@ -520,6 +559,8 @@ class AppStrings {
   );
   String get generatingGitStory =>
       _pick('Generating Git story', 'Generando historia de Git');
+  String get analyzingNavalBand =>
+      _pick('Analyzing Naval Band entrypoints', 'Analizando puntos de entrada');
   String get generatingMApi =>
       _pick('Generating M-API report', 'Generando informe M-API');
   String get generatingTestTester =>

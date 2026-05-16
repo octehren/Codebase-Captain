@@ -8,6 +8,7 @@ import '../models/final_report.dart';
 import '../models/frequency_analysis.dart';
 import '../models/git_story.dart';
 import '../models/m_api.dart';
+import '../models/naval_band.dart';
 import '../models/project_metadata.dart';
 import '../models/repo_overview.dart';
 import '../models/tab_state.dart';
@@ -33,6 +34,11 @@ abstract class ReportRepository {
   Future<FrequencyAnalysisReport?> loadFrequencyAnalysis(String repositoryPath);
   Future<void> saveGitStory(String repositoryPath, GitStoryReport report);
   Future<GitStoryReport?> loadGitStory(String repositoryPath);
+  Future<void> saveNavalBandReport(
+    String repositoryPath,
+    NavalBandReport report,
+  );
+  Future<NavalBandReport?> loadNavalBandReport(String repositoryPath);
   Future<void> saveMApiReport(String repositoryPath, MApiReport report);
   Future<MApiReport?> loadMApiReport(String repositoryPath);
   Future<void> saveTestTesterReport(
@@ -88,6 +94,7 @@ class FileReportRepository implements ReportRepository {
     'app_map.json',
     'frequency_analysis.json',
     'git_story.json',
+    'naval_band.json',
     'm_api.json',
     'test_tester.json',
     'codebase_debrief.json',
@@ -240,6 +247,22 @@ class FileReportRepository implements ReportRepository {
   @override
   Future<GitStoryReport?> loadGitStory(String repositoryPath) async {
     return _load(repositoryPath, 'git_story.json', GitStoryReport.fromJson);
+  }
+
+  @override
+  Future<void> saveNavalBandReport(
+    String repositoryPath,
+    NavalBandReport report,
+  ) async {
+    await _store.writeMap(
+      _file(repositoryPath, 'naval_band.json'),
+      report.toJson(),
+    );
+  }
+
+  @override
+  Future<NavalBandReport?> loadNavalBandReport(String repositoryPath) async {
+    return _load(repositoryPath, 'naval_band.json', NavalBandReport.fromJson);
   }
 
   @override

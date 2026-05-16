@@ -478,6 +478,7 @@ class _TabShortcuts extends StatelessWidget {
       AppSection.appMap => _appMapData(section),
       AppSection.frequencyAnalysis => _frequencyData(section),
       AppSection.gitStory => _gitStoryData(section),
+      AppSection.navalBand => _navalBandData(section),
       AppSection.mApi => _genericReportData(
         section,
         controller.mApiReport?.metadata,
@@ -661,6 +662,44 @@ class _TabShortcuts extends StatelessWidget {
       state: _TabShortcutState.ready,
     );
   }
+
+  _TabShortcutData _navalBandData(AppSection section) {
+    final strings = controller.strings;
+    if (controller.navalBandRuntimeStatus == NavalBandRuntimeStatus.online) {
+      return _TabShortcutData(
+        section: section,
+        status: strings.online,
+        state: _TabShortcutState.ready,
+      );
+    }
+    if (controller.navalBandRuntimeStatus == NavalBandRuntimeStatus.bootingUp) {
+      return _TabShortcutData(
+        section: section,
+        status: strings.bootingUp,
+        state: _TabShortcutState.partial,
+      );
+    }
+    final report = controller.navalBandReport;
+    if (report == null) {
+      return _TabShortcutData(
+        section: section,
+        status: strings.waitingForAnalysis,
+        state: _TabShortcutState.waiting,
+      );
+    }
+    if (report.entrypoints.isEmpty) {
+      return _TabShortcutData(
+        section: section,
+        status: strings.needsAttention,
+        state: _TabShortcutState.attention,
+      );
+    }
+    return _TabShortcutData(
+      section: section,
+      status: strings.offline,
+      state: _TabShortcutState.waiting,
+    );
+  }
 }
 
 class _TabShortcut extends StatelessWidget {
@@ -775,6 +814,7 @@ class _TabShortcut extends StatelessWidget {
       AppSection.appMap => Icons.account_tree_outlined,
       AppSection.frequencyAnalysis => Icons.hub_outlined,
       AppSection.gitStory => Icons.commit_outlined,
+      AppSection.navalBand => Icons.sensors_outlined,
       AppSection.finalReport => Icons.fact_check_outlined,
       AppSection.bobMessages => Icons.mark_chat_unread_outlined,
       AppSection.mApi => Icons.map_outlined,

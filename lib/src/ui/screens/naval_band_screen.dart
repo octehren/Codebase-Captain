@@ -1,0 +1,285 @@
+import 'package:flutter/material.dart';
+
+import '../../models/naval_band.dart';
+import '../../services/app_controller.dart';
+import '../widgets/status_banner.dart';
+
+class NavalBandScreen extends StatelessWidget {
+  const NavalBandScreen({required this.controller, super.key});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = controller.strings;
+    final report = controller.navalBandReport;
+    final entrypoints = report?.entrypoints ?? const <NavalBandEntrypoint>[];
+    final selected =
+        report?.entrypointById(controller.selectedNavalBandEntrypointId) ??
+        entrypoints.firstOrNull;
+    return ListView(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    strings.navalBand,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    strings.navalBandDescription,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _RuntimePill(controller: controller),
+          ],
+        ),
+        const SizedBox(height: 18),
+        if (controller.project == null)
+          StatusBanner(
+            message: strings.openRepositoryBeforeAnalysis,
+            icon: Icons.info_outline,
+          )
+        else ...[
+          _CommandBar(controller: controller, selected: selected),
+          const SizedBox(height: 16),
+          if (controller.navalBandRuntimeMessage != null) ...[
+            StatusBanner(
+              message: controller.navalBandRuntimeMessage!,
+              icon: _statusIcon(controller.navalBandRuntimeStatus),
+              accentColor: _statusColor(
+                context,
+                controller.navalBandRuntimeStatus,
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (entrypoints.isEmpty)
+            StatusBanner(
+              message: strings.noNavalBandEntrypoints,
+              icon: Icons.search_off_outlined,
+            )
+          else ...[
+            Text(
+              strings.detectedEntrypoints,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            for (final entrypoint in entrypoints) ...[
+              _EntrypointTile(
+                controller: controller,
+                entrypoint: entrypoint,
+                selected: selected?.id == entrypoint.id,
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ],
+      ],
+    );
+  }
+
+  IconData _statusIcon(NavalBandRuntimeStatus status) {
+    return switch (status) {
+      NavalBandRuntimeStatus.offline => Icons.radio_button_unchecked,
+      NavalBandRuntimeStatus.bootingUp => Icons.sync,
+      NavalBandRuntimeStatus.online => Icons.check_circle_outline,
+    };
+  }
+
+  Color _statusColor(BuildContext context, NavalBandRuntimeStatus status) {
+    final scheme = Theme.of(context).colorScheme;
+    return switch (status) {
+      NavalBandRuntimeStatus.offline => scheme.outline,
+      NavalBandRuntimeStatus.bootingUp => Colors.blue,
+      NavalBandRuntimeStatus.online => Colors.green,
+    };
+  }
+}
+
+class _CommandBar extends StatelessWidget {
+  const _CommandBar({required this.controller, required this.selected});
+
+  final AppController controller;
+  final NavalBandEntrypoint? selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = controller.strings;
+    final canSpinUp =
+        selected != null &&
+        controller.navalBandRuntimeStatus != NavalBandRuntimeStatus.bootingUp &&
+        controller.navalBandRuntimeStatus != NavalBandRuntimeStatus.online;
+    final canSpinDown =
+        controller.navalBandRuntimeStatus == NavalBandRuntimeStatus.online ||
+        controller.navalBandRuntimeStatus == NavalBandRuntimeStatus.bootingUp;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(
+          onPressed: controller.isBusy
+              ? null
+              : controller.generateNavalBandReport,
+          icon: const Icon(Icons.radar_outlined),
+          label: Text(strings.analyzeEntrypoints),
+        ),
+        FilledButton.icon(
+          onPressed: canSpinUp ? controller.spinUpNavalBandApp : null,
+          icon: const Icon(Icons.play_arrow),
+          label: Text(strings.spinUp),
+        ),
+        OutlinedButton.icon(
+          onPressed: canSpinDown ? controller.spinDownNavalBandApp : null,
+          icon: const Icon(Icons.stop),
+          label: Text(strings.spinDown),
+        ),
+      ],
+    );
+  }
+}
+
+class _RuntimePill extends StatelessWidget {
+  const _RuntimePill({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = controller.navalBandRuntimeStatus;
+    final color = switch (status) {
+      NavalBandRuntimeStatus.offline => Theme.of(context).colorScheme.outline,
+      NavalBandRuntimeStatus.bootingUp => Colors.blue,
+      NavalBandRuntimeStatus.online => Colors.green,
+    };
+    final label = switch (status) {
+      NavalBandRuntimeStatus.offline => controller.strings.offline,
+      NavalBandRuntimeStatus.bootingUp => controller.strings.bootingUp,
+      NavalBandRuntimeStatus.online => controller.strings.online,
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: color),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              child: const SizedBox.square(dimension: 10),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(color: color, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _EntrypointTile extends StatelessWidget {
+  const _EntrypointTile({
+    required this.controller,
+    required this.entrypoint,
+    required this.selected,
+  });
+
+  final AppController controller;
+  final NavalBandEntrypoint entrypoint;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = controller.strings;
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: selected ? scheme.primary.withValues(alpha: 0.08) : scheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(
+          color: selected ? scheme.primary : scheme.outlineVariant,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => controller.selectNavalBandEntrypoint(entrypoint.id),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    selected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: selected ? scheme.primary : scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      entrypoint.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Chip(label: Text(entrypoint.framework)),
+                  Chip(
+                    label: Text(
+                      '${strings.confidence} ${(entrypoint.confidence * 100).round()}%',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                strings.command,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelMedium?.copyWith(color: scheme.primary),
+              ),
+              const SizedBox(height: 4),
+              SelectableText(entrypoint.commandPreview),
+              if (entrypoint.evidence.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                Text(
+                  strings.evidence,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelMedium?.copyWith(color: scheme.primary),
+                ),
+                const SizedBox(height: 4),
+                for (final item in entrypoint.evidence)
+                  Text(item, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

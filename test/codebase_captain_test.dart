@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,6 +8,7 @@ import 'package:codebasecaptain/src/models/bob_message.dart';
 import 'package:codebasecaptain/src/models/bob_models.dart';
 import 'package:codebasecaptain/src/models/frequency_analysis.dart';
 import 'package:codebasecaptain/src/models/m_api.dart';
+import 'package:codebasecaptain/src/models/naval_band.dart';
 import 'package:codebasecaptain/src/models/repo_overview.dart';
 import 'package:codebasecaptain/src/models/report_metadata.dart';
 import 'package:codebasecaptain/src/models/tab_state.dart';
@@ -16,6 +18,7 @@ import 'package:codebasecaptain/src/services/bob_client.dart';
 import 'package:codebasecaptain/src/services/bob_setup_store.dart';
 import 'package:codebasecaptain/src/services/folder_picker_service.dart';
 import 'package:codebasecaptain/src/services/local_analysis_service.dart';
+import 'package:codebasecaptain/src/services/naval_band_runtime_service.dart';
 import 'package:codebasecaptain/src/services/report_repository.dart';
 import 'package:codebasecaptain/src/services/repository_clone_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -893,6 +896,103 @@ eval("2 + 2")
       expect(story.growthCommits, isNotEmpty);
     },
   );
+
+  test('Naval Band detects FastAPI uvicorn entrypoint commands', () async {
+    final temp = await Directory.systemTemp.createTemp(
+      'captain_naval_band_analysis_test_',
+    );
+    addTearDown(() => temp.delete(recursive: true));
+    final repo = Directory('${temp.path}/repo')..createSync();
+    Directory('${repo.path}/app').createSync();
+    File('${repo.path}/app/main.py').writeAsStringSync('''
+from fastapi import FastAPI
+
+app = FastAPI()
+''');
+    File('${repo.path}/pyproject.toml').writeAsStringSync('''
+[project]
+dependencies = ["fastapi", "uvicorn"]
+''');
+
+    final reports = FileReportRepository();
+    await reports.prepareRepository(repo.path);
+    final analysis = LocalAnalysisService(
+      reports: reports,
+      bobClient: FakeBobClient(),
+    );
+
+    final report = await analysis.generateNavalBandReport(repo.path);
+
+    expect(report.entrypoints, hasLength(1));
+    final entrypoint = report.entrypoints.single;
+    expect(entrypoint.framework, 'FastAPI');
+    expect(
+      entrypoint.commandPreview,
+      'python -m uvicorn app.main:app --reload',
+    );
+    expect(entrypoint.evidence, contains('app/main.py imports FastAPI.'));
+    final loaded = await reports.loadNavalBandReport(repo.path);
+    expect(
+      loaded?.entrypoints.single.commandPreview,
+      entrypoint.commandPreview,
+    );
+  });
+
+  test('Naval Band spins analyzed app up and down', () async {
+    final temp = await Directory.systemTemp.createTemp(
+      'captain_naval_band_runtime_test_',
+    );
+    addTearDown(() => temp.delete(recursive: true));
+    final repo = Directory('${temp.path}/repo')..createSync();
+    File('${repo.path}/main.py').writeAsStringSync('''
+from fastapi import FastAPI
+app = FastAPI()
+''');
+    File(
+      '${repo.path}/requirements.txt',
+    ).writeAsStringSync('fastapi\nuvicorn\n');
+    final runtime = _FakeNavalBandRuntimeService();
+    final controller = await _controller(temp, navalBandRuntime: runtime);
+    controller.setRepositoryPathDraft(repo.path);
+    await controller.openRepository();
+
+    expect(controller.navalBandReport?.entrypoints, hasLength(1));
+    expect(controller.navalBandRuntimeStatus, NavalBandRuntimeStatus.offline);
+
+    await controller.spinUpNavalBandApp();
+
+    expect(controller.navalBandRuntimeStatus, NavalBandRuntimeStatus.online);
+    expect(
+      runtime.startedEntrypoints.single.commandPreview,
+      contains('uvicorn'),
+    );
+
+    await controller.spinDownNavalBandApp();
+
+    expect(controller.navalBandRuntimeStatus, NavalBandRuntimeStatus.offline);
+    expect(runtime.session.killed, isTrue);
+  });
+
+  test('Bob activity flag stays on while a prompt is running', () async {
+    final temp = await Directory.systemTemp.createTemp(
+      'captain_bob_activity_test_',
+    );
+    addTearDown(() => temp.delete(recursive: true));
+    final repo = Directory('${temp.path}/repo')..createSync();
+    File('${repo.path}/main.dart').writeAsStringSync('void main() {}\n');
+    final bob = _ControlledBobClient();
+    final controller = await _controller(temp, bobClient: bob);
+    controller.setRepositoryPathDraft(repo.path);
+    await controller.openRepository();
+
+    final analysisFuture = controller.startAnalysis();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(controller.isBobBusy, isTrue);
+    bob.completePrompt();
+    await analysisFuture;
+    expect(controller.isBobBusy, isFalse);
+  });
 }
 
 Future<AppController> _controller(
@@ -901,6 +1001,8 @@ Future<AppController> _controller(
   BobClient? bobClient,
   FolderPickerService? folderPicker,
   RepositoryCloneService repositoryCloner = const GitRepositoryCloneService(),
+  NavalBandRuntimeService navalBandRuntime =
+      const ProcessNavalBandRuntimeService(),
 }) async {
   final settingsStore = FileAppSettingsStore(
     baseDirectory: Directory('${temp.path}/settings'),
@@ -922,6 +1024,7 @@ Future<AppController> _controller(
     localAnalysis: analysis,
     folderPicker: folderPicker ?? _FakeFolderPicker(),
     repositoryCloner: repositoryCloner,
+    navalBandRuntime: navalBandRuntime,
   );
   await controller.initialize();
   return controller;
@@ -958,6 +1061,74 @@ class _FakeFolderPicker implements FolderPickerService {
   Future<String?> pickFolder({String? title}) async {
     lastTitle = title;
     return selectedFolder;
+  }
+}
+
+class _FakeNavalBandRuntimeService implements NavalBandRuntimeService {
+  final _FakeNavalBandRuntimeSession session = _FakeNavalBandRuntimeSession();
+  final List<NavalBandEntrypoint> startedEntrypoints = [];
+
+  @override
+  Future<NavalBandRuntimeSession> start({
+    required String repositoryPath,
+    required NavalBandEntrypoint entrypoint,
+  }) async {
+    startedEntrypoints.add(entrypoint);
+    return session;
+  }
+}
+
+class _FakeNavalBandRuntimeSession implements NavalBandRuntimeSession {
+  final Completer<int> _exitCode = Completer<int>();
+  bool killed = false;
+
+  @override
+  Future<int> get exitCode => _exitCode.future;
+
+  @override
+  bool kill() {
+    killed = true;
+    if (!_exitCode.isCompleted) {
+      _exitCode.complete(0);
+    }
+    return true;
+  }
+}
+
+class _ControlledBobClient implements BobClient {
+  final Completer<BobResult> _promptCompleter = Completer<BobResult>();
+
+  @override
+  Stream<BobMessage> get messages => const Stream<BobMessage>.empty();
+
+  @override
+  Future<BobHealthStatus> checkHealth() async {
+    return const BobHealthStatus(
+      isInstalled: true,
+      isConfigured: true,
+      smokeTestPassed: true,
+      message: 'Controlled Bob is ready.',
+    );
+  }
+
+  @override
+  Future<BobResult> runPrompt(BobPromptRequest request) {
+    return _promptCompleter.future;
+  }
+
+  void completePrompt() {
+    _promptCompleter.complete(
+      const BobResult(
+        success: true,
+        json: {
+          'classificationLabel': 'Controlled app',
+          'overview': 'Controlled Bob response.',
+          'mainFeatures': <String>['Feature'],
+          'mainRequirements': <String>['Requirement'],
+          'uncertaintyNotes': <String>[],
+        },
+      ),
+    );
   }
 }
 
