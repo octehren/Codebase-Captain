@@ -1025,6 +1025,37 @@ app = FastAPI()
     expect(entrypoint.commandPreview, entrypoint.detectedCommandPreview);
   });
 
+  test('Naval Band shows error state and output for failed command', () async {
+    final temp = await Directory.systemTemp.createTemp(
+      'captain_naval_band_error_test_',
+    );
+    addTearDown(() => temp.delete(recursive: true));
+    final repo = Directory('${temp.path}/repo')..createSync();
+    File('${repo.path}/main.py').writeAsStringSync('''
+from fastapi import FastAPI
+app = FastAPI()
+''');
+    final runtime = _FakeNavalBandRuntimeService();
+    final controller = await _controller(temp, navalBandRuntime: runtime);
+    controller.setRepositoryPathDraft(repo.path);
+    await controller.openRepository();
+    await controller.spinUpNavalBandApp();
+
+    runtime.session.complete(
+      const NavalBandRuntimeResult(
+        exitCode: 2,
+        stdout: 'startup log',
+        stderr: 'ImportError: missing module',
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+
+    expect(controller.navalBandRuntimeStatus, NavalBandRuntimeStatus.error);
+    expect(controller.navalBandRuntimeMessage, contains('exit code 2'));
+    expect(controller.navalBandRuntimeOutput, contains('ImportError'));
+    expect(controller.navalBandRuntimeOutput, contains('startup log'));
+  });
+
   test('Bob activity flag stays on while a prompt is running', () async {
     final temp = await Directory.systemTemp.createTemp(
       'captain_bob_activity_test_',
@@ -1131,19 +1162,29 @@ class _FakeNavalBandRuntimeService implements NavalBandRuntimeService {
 }
 
 class _FakeNavalBandRuntimeSession implements NavalBandRuntimeSession {
-  final Completer<int> _exitCode = Completer<int>();
+  final Completer<NavalBandRuntimeResult> _result =
+      Completer<NavalBandRuntimeResult>();
   bool killed = false;
 
   @override
-  Future<int> get exitCode => _exitCode.future;
+  Future<NavalBandRuntimeResult> get result => _result.future;
+
+  @override
+  Future<int> get exitCode async => (await result).exitCode;
 
   @override
   bool kill() {
     killed = true;
-    if (!_exitCode.isCompleted) {
-      _exitCode.complete(0);
+    if (!_result.isCompleted) {
+      _result.complete(const NavalBandRuntimeResult(exitCode: 0));
     }
     return true;
+  }
+
+  void complete(NavalBandRuntimeResult result) {
+    if (!_result.isCompleted) {
+      _result.complete(result);
+    }
   }
 }
 

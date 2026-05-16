@@ -679,6 +679,13 @@ class _TabShortcuts extends StatelessWidget {
         state: _TabShortcutState.partial,
       );
     }
+    if (controller.navalBandRuntimeStatus == NavalBandRuntimeStatus.error) {
+      return _TabShortcutData(
+        section: section,
+        status: strings.error,
+        state: _TabShortcutState.attention,
+      );
+    }
     final report = controller.navalBandReport;
     if (report == null) {
       return _TabShortcutData(

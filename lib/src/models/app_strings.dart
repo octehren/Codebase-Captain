@@ -463,6 +463,8 @@ class AppStrings {
   String get offline => _pick('Offline', 'Desconectada');
   String get bootingUp => _pick('Booting up', 'Arrancando');
   String get online => _pick('Online', 'En línea');
+  String get error => _pick('Error', 'Error');
+  String get errorOutput => _pick('Error output', 'Salida de error');
   String get noNavalBandEntrypoints => _pick(
     'No FastAPI entrypoint commands were detected.',
     'No se detectaron comandos de entrada FastAPI.',
@@ -478,6 +480,18 @@ class AppStrings {
   String navalBandExited(int exitCode) => _pick(
     'The analyzed app stopped with exit code $exitCode.',
     'La app analizada se detuvo con código de salida $exitCode.',
+  );
+  String navalBandFailed(int exitCode) => _pick(
+    'The analyzed app failed with exit code $exitCode.',
+    'La app analizada falló con código de salida $exitCode.',
+  );
+  String get navalBandStartFailed => _pick(
+    'The analyzed app command failed to start.',
+    'El comando de la app analizada no pudo arrancar.',
+  );
+  String get noErrorOutputCaptured => _pick(
+    'No stderr or stdout output was captured.',
+    'No se capturó salida stderr ni stdout.',
   );
   String get bobRunning => _pick('Bob is running', 'Bob está ejecutándose');
 

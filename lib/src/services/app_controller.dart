@@ -60,7 +60,7 @@ enum AppSection {
 
 enum RepositoryOpenMode { local, external }
 
-enum NavalBandRuntimeStatus { offline, bootingUp, online }
+enum NavalBandRuntimeStatus { offline, bootingUp, online, error }
 
 class AppController extends ChangeNotifier {
   AppController({
@@ -132,6 +132,7 @@ class AppController extends ChangeNotifier {
       NavalBandRuntimeStatus.offline;
   String? selectedNavalBandEntrypointId;
   String? navalBandRuntimeMessage;
+  String? navalBandRuntimeOutput;
   RepositoryOpenMode repositoryOpenMode = RepositoryOpenMode.local;
   String repositoryPathDraft = '';
   String externalRepositoryUriDraft = '';
@@ -340,6 +341,7 @@ class AppController extends ChangeNotifier {
     navalBandRuntimeStatus = NavalBandRuntimeStatus.offline;
     selectedNavalBandEntrypointId = null;
     navalBandRuntimeMessage = null;
+    navalBandRuntimeOutput = null;
     generatedGitignoreOfferPending = false;
     generatedGitignoreOfferPath = null;
     selectedSection = AppSection.repository;
@@ -827,6 +829,7 @@ class AppController extends ChangeNotifier {
     navalBandRuntimeMessage = strings.navalBandBooting(
       entrypoint.commandPreview,
     );
+    navalBandRuntimeOutput = null;
     errorMessage = null;
     notifyListeners();
     try {
@@ -850,9 +853,10 @@ class AppController extends ChangeNotifier {
         return;
       }
       _navalBandSession = null;
-      navalBandRuntimeStatus = NavalBandRuntimeStatus.offline;
-      navalBandRuntimeMessage = strings.navalBandOffline;
-      errorMessage = error.toString();
+      navalBandRuntimeStatus = NavalBandRuntimeStatus.error;
+      navalBandRuntimeMessage = strings.navalBandStartFailed;
+      navalBandRuntimeOutput = error.toString();
+      errorMessage = null;
       notifyListeners();
     }
   }
@@ -861,6 +865,7 @@ class AppController extends ChangeNotifier {
     _killNavalBandSession();
     navalBandRuntimeStatus = NavalBandRuntimeStatus.offline;
     navalBandRuntimeMessage = strings.navalBandOffline;
+    navalBandRuntimeOutput = null;
     notifyListeners();
   }
 
@@ -1265,13 +1270,22 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> _watchNavalBandSession(NavalBandRuntimeSession session) async {
-    final exitCode = await session.exitCode;
+    final result = await session.result;
     if (_navalBandSession != session) {
       return;
     }
     _navalBandSession = null;
-    navalBandRuntimeStatus = NavalBandRuntimeStatus.offline;
-    navalBandRuntimeMessage = strings.navalBandExited(exitCode);
+    if (result.success) {
+      navalBandRuntimeStatus = NavalBandRuntimeStatus.offline;
+      navalBandRuntimeMessage = strings.navalBandExited(result.exitCode);
+      navalBandRuntimeOutput = null;
+    } else {
+      navalBandRuntimeStatus = NavalBandRuntimeStatus.error;
+      navalBandRuntimeMessage = strings.navalBandFailed(result.exitCode);
+      navalBandRuntimeOutput = result.output.trim().isEmpty
+          ? strings.noErrorOutputCaptured
+          : result.output;
+    }
     notifyListeners();
   }
 

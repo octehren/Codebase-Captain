@@ -62,6 +62,10 @@ class NavalBandScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
           ],
+          if (controller.navalBandRuntimeOutput != null) ...[
+            _RuntimeOutput(controller: controller),
+            const SizedBox(height: 16),
+          ],
           if (entrypoints.isEmpty)
             StatusBanner(
               message: strings.noNavalBandEntrypoints,
@@ -92,6 +96,7 @@ class NavalBandScreen extends StatelessWidget {
       NavalBandRuntimeStatus.offline => Icons.radio_button_unchecked,
       NavalBandRuntimeStatus.bootingUp => Icons.sync,
       NavalBandRuntimeStatus.online => Icons.check_circle_outline,
+      NavalBandRuntimeStatus.error => Icons.error_outline,
     };
   }
 
@@ -101,6 +106,7 @@ class NavalBandScreen extends StatelessWidget {
       NavalBandRuntimeStatus.offline => scheme.outline,
       NavalBandRuntimeStatus.bootingUp => Colors.blue,
       NavalBandRuntimeStatus.online => Colors.green,
+      NavalBandRuntimeStatus.error => scheme.error,
     };
   }
 }
@@ -159,11 +165,13 @@ class _RuntimePill extends StatelessWidget {
       NavalBandRuntimeStatus.offline => Theme.of(context).colorScheme.outline,
       NavalBandRuntimeStatus.bootingUp => Colors.blue,
       NavalBandRuntimeStatus.online => Colors.green,
+      NavalBandRuntimeStatus.error => Theme.of(context).colorScheme.error,
     };
     final label = switch (status) {
       NavalBandRuntimeStatus.offline => controller.strings.offline,
       NavalBandRuntimeStatus.bootingUp => controller.strings.bootingUp,
       NavalBandRuntimeStatus.online => controller.strings.online,
+      NavalBandRuntimeStatus.error => controller.strings.error,
     };
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -183,6 +191,56 @@ class _RuntimePill extends StatelessWidget {
             Text(
               label,
               style: TextStyle(color: color, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RuntimeOutput extends StatelessWidget {
+  const _RuntimeOutput({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          scheme.error.withValues(alpha: 0.08),
+          scheme.surface,
+        ),
+        border: Border.all(color: scheme.error.withValues(alpha: 0.55)),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.terminal, color: scheme.error, size: 18),
+                const SizedBox(width: 8),
+                Text(
+                  controller.strings.errorOutput,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: scheme.error,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            SelectableText(
+              controller.navalBandRuntimeOutput ?? '',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontFamily: 'monospace',
+                color: scheme.onSurface,
+              ),
             ),
           ],
         ),
