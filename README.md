@@ -1,3 +1,5 @@
+![alt text](CodebaseCaptain.png)
+
 # Codebase Captain
 
 Codebase Captain is a local-first Flutter desktop app for developers who need a
@@ -9,6 +11,20 @@ The app is designed for codebase discovery and review rather than remote
 indexing. Local analysis works without Bob for filesystem, dependency, and Git
 signals. Bob is used when configured for generated summaries, enrichment, route
 classification, test/debrief refinement, and final report refinement.
+
+## Install & Run
+
+```bash
+# Clone repo.
+git clone https://github.com/octehren/Codebase-Captain
+
+# Makes sure install script has execution permissions.
+chmod +x ./Codebase-Captain/scripts/install_and_run.sh
+
+# Run the install script; will check for flutter installed locally & will install stable flutter if not present.
+./Codebase-Captain/scripts/install_and_run.sh 
+
+```
 
 ## Typical Workflow
 
@@ -227,6 +243,13 @@ Inspection mode can open existing reports without a configured Bob installation.
 Tests use `FakeBobClient` and do not require Bob.
 
 ## Development
+
+For a first-time local run, use the helper script. It installs Flutter stable
+into `$HOME/development/flutter` if `flutter` is not already available:
+
+```sh
+./scripts/install_and_run.sh
+```
 
 ```sh
 flutter analyze
