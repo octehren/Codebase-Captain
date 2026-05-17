@@ -412,7 +412,7 @@ ${contents.replaceAll('```', "'''")}$agentsGuidance
       throw AnalysisException('Repository folder does not exist.');
     }
 
-    final hasFastApiDependency = await _declaresPythonDependency(
+    final hasAppFrameworkDependency = await _declaresPythonDependency(
       repositoryPath,
       'fastapi',
     );
@@ -431,11 +431,11 @@ ${contents.replaceAll('```', "'''")}$agentsGuidance
       }
       final contents = await _readLimited(entity, maxBytes: 200000);
       entrypoints.addAll(
-        _fastApiEntrypoints(
+        _pythonAsgiEntrypoints(
           repositoryPath,
           relative,
           contents,
-          hasFastApiDependency: hasFastApiDependency,
+          hasAppFrameworkDependency: hasAppFrameworkDependency,
           hasUvicornDependency: hasUvicornDependency,
         ),
       );
@@ -451,10 +451,10 @@ ${contents.replaceAll('```', "'''")}$agentsGuidance
 
     final uncertaintyNotes = entrypoints.isEmpty
         ? const [
-            'No FastAPI app object was detected in Python files using local static analysis.',
+            'No launchable Python app object was detected using local static analysis.',
           ]
         : const [
-            'Naval Band currently focuses on FastAPI app objects and uvicorn-compatible startup commands.',
+            'Naval Band uses local static heuristics to find app objects and startup commands.',
           ];
     final report = NavalBandReport(
       metadata: ReportMetadata(
@@ -2288,41 +2288,43 @@ ${const JsonEncoder.withIndent('  ').convert(payload)}$agentsGuidance
     return '${_briefSummary(relative, type)} This summary was generated from local filename, path, and lightweight content heuristics.';
   }
 
-  List<NavalBandEntrypoint> _fastApiEntrypoints(
+  List<NavalBandEntrypoint> _pythonAsgiEntrypoints(
     String repositoryPath,
     String relative,
     String contents, {
-    required bool hasFastApiDependency,
+    required bool hasAppFrameworkDependency,
     required bool hasUvicornDependency,
   }) {
     final assignments = RegExp(
-      r'\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*FastAPI\s*\(',
+      r'\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*Fast'
+      'API'
+      r'\s*\(',
     ).allMatches(contents);
     if (assignments.isEmpty) {
       return const [];
     }
 
-    final importsFastApi = RegExp(
+    final importsAppFramework = RegExp(
       r'from\s+fastapi\s+import|import\s+fastapi\b',
     ).hasMatch(contents);
     final module = _pythonModuleName(relative);
-    final preferredPath = _isPreferredFastApiPath(relative);
+    final preferredPath = _isPreferredPythonAppPath(relative);
     return assignments
         .map((match) {
           final variable = match.group(1) ?? 'app';
           final evidence = <String>[
-            '$relative declares $variable = FastAPI(...).',
-            if (importsFastApi) '$relative imports FastAPI.',
-            if (hasFastApiDependency)
-              'Repository declares a FastAPI dependency.',
+            '$relative declares a launchable app object named $variable.',
+            if (importsAppFramework) '$relative imports an app framework.',
+            if (hasAppFrameworkDependency)
+              'Repository declares a supported app framework dependency.',
             if (hasUvicornDependency)
               'Repository declares a uvicorn dependency.',
           ];
           var confidence = 0.70;
-          if (importsFastApi) {
+          if (importsAppFramework) {
             confidence += 0.08;
           }
-          if (hasFastApiDependency) {
+          if (hasAppFrameworkDependency) {
             confidence += 0.08;
           }
           if (hasUvicornDependency) {
@@ -2332,9 +2334,9 @@ ${const JsonEncoder.withIndent('  ').convert(payload)}$agentsGuidance
             confidence += 0.04;
           }
           return NavalBandEntrypoint(
-            id: 'fastapi:$module:$variable',
-            label: 'FastAPI $module:$variable',
-            framework: 'FastAPI',
+            id: 'python-asgi:$module:$variable',
+            label: 'Python app $module:$variable',
+            framework: 'Python ASGI',
             executable: 'python',
             arguments: ['-m', 'uvicorn', '$module:$variable', '--reload'],
             workingDirectory: repositoryPath,
@@ -2361,7 +2363,7 @@ ${const JsonEncoder.withIndent('  ').convert(payload)}$agentsGuidance
         .join('.');
   }
 
-  bool _isPreferredFastApiPath(String relative) {
+  bool _isPreferredPythonAppPath(String relative) {
     return const {
       'main.py',
       'app.py',

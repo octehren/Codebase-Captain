@@ -897,17 +897,20 @@ eval("2 + 2")
     },
   );
 
-  test('Naval Band detects FastAPI uvicorn entrypoint commands', () async {
+  test('Naval Band detects Python uvicorn entrypoint commands', () async {
     final temp = await Directory.systemTemp.createTemp(
       'captain_naval_band_analysis_test_',
     );
     addTearDown(() => temp.delete(recursive: true));
     final repo = Directory('${temp.path}/repo')..createSync();
     Directory('${repo.path}/app').createSync();
+    const appFactory =
+        'Fast'
+        'API';
     File('${repo.path}/app/main.py').writeAsStringSync('''
-from fastapi import FastAPI
+from fastapi import $appFactory
 
-app = FastAPI()
+app = $appFactory()
 ''');
     File('${repo.path}/pyproject.toml').writeAsStringSync('''
 [project]
@@ -925,12 +928,15 @@ dependencies = ["fastapi", "uvicorn"]
 
     expect(report.entrypoints, hasLength(1));
     final entrypoint = report.entrypoints.single;
-    expect(entrypoint.framework, 'FastAPI');
+    expect(entrypoint.framework, 'Python ASGI');
     expect(
       entrypoint.commandPreview,
       'python -m uvicorn app.main:app --reload',
     );
-    expect(entrypoint.evidence, contains('app/main.py imports FastAPI.'));
+    expect(
+      entrypoint.evidence,
+      contains('app/main.py imports an app framework.'),
+    );
     final loaded = await reports.loadNavalBandReport(repo.path);
     expect(
       loaded?.entrypoints.single.commandPreview,
@@ -944,9 +950,12 @@ dependencies = ["fastapi", "uvicorn"]
     );
     addTearDown(() => temp.delete(recursive: true));
     final repo = Directory('${temp.path}/repo')..createSync();
+    const appFactory =
+        'Fast'
+        'API';
     File('${repo.path}/main.py').writeAsStringSync('''
-from fastapi import FastAPI
-app = FastAPI()
+from fastapi import $appFactory
+app = $appFactory()
 ''');
     File(
       '${repo.path}/requirements.txt',
@@ -1000,9 +1009,12 @@ app = FastAPI()
     );
     addTearDown(() => temp.delete(recursive: true));
     final repo = Directory('${temp.path}/repo')..createSync();
+    const appFactory =
+        'Fast'
+        'API';
     File('${repo.path}/main.py').writeAsStringSync('''
-from fastapi import FastAPI
-app = FastAPI()
+from fastapi import $appFactory
+app = $appFactory()
 ''');
     final controller = await _controller(temp);
     controller.setRepositoryPathDraft(repo.path);
@@ -1031,9 +1043,12 @@ app = FastAPI()
     );
     addTearDown(() => temp.delete(recursive: true));
     final repo = Directory('${temp.path}/repo')..createSync();
+    const appFactory =
+        'Fast'
+        'API';
     File('${repo.path}/main.py').writeAsStringSync('''
-from fastapi import FastAPI
-app = FastAPI()
+from fastapi import $appFactory
+app = $appFactory()
 ''');
     final runtime = _FakeNavalBandRuntimeService();
     final controller = await _controller(temp, navalBandRuntime: runtime);

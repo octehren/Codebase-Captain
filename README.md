@@ -79,9 +79,9 @@ with uncertainty notes instead of failing the app.
 
 ### Naval Band
 
-Detects runnable entrypoint commands from static repository evidence. The first
-pass focuses on FastAPI by finding Python `FastAPI()` app objects and producing
-uvicorn-compatible commands such as `python -m uvicorn app.main:app --reload`.
+Detects runnable entrypoint commands from static repository evidence. The local
+pass finds Python app objects and produces uvicorn-compatible commands such as
+`python -m uvicorn app.main:app --reload`.
 
 From this tab the analyzed app can be spun up or down locally. Runtime state is
 shown as offline, booting up, online, or error. Failed commands surface captured

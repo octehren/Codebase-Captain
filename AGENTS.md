@@ -98,11 +98,10 @@ Screens should observe the controller and delegate work back to it.
   sorting, pagination, and suspected unused declared dependencies.
 - **Git Story**: local Git branch summaries and growth-heavy commits, with
   graceful uncertainty notes for non-Git folders.
-- **Naval Band**: local static launch analysis, focused first on FastAPI
-  `FastAPI()` app objects and uvicorn commands, plus runtime spin up/down with
-  offline/booting up/online/error feedback. Failed commands display captured
-  stderr/stdout. Users can manually override detected commands and reset back
-  to the detected command.
+- **Naval Band**: local static launch analysis for app entrypoints and startup
+  commands, plus runtime spin up/down with offline/booting up/online/error
+  feedback. Failed commands display captured stderr/stdout. Users can manually
+  override detected commands and reset back to the detected command.
 - **M-API**: local inbound route and outbound HTTP request extraction, existing
   OpenAPI discovery, draft OpenAPI generation, optional Bob route exposure
   enrichment, and user-editable auth/exposure notes.

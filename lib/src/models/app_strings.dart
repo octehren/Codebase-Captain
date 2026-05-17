@@ -441,8 +441,8 @@ class AppStrings {
   String get unknown => _pick('unknown', 'desconocida');
 
   String get navalBandDescription => _pick(
-    'Static launch analysis for the selected repository. FastAPI detection looks for Python app objects that can be started with uvicorn.',
-    'Análisis estático de arranque para el repositorio seleccionado. La detección de FastAPI busca objetos de app de Python que se puedan iniciar con uvicorn.',
+    'Static launch analysis for the selected repository. Entrypoint detection looks for app objects and startup commands that can be run locally.',
+    'Análisis estático de arranque para el repositorio seleccionado. La detección de puntos de entrada busca objetos de app y comandos de inicio que se puedan ejecutar localmente.',
   );
   String get analyzeEntrypoints =>
       _pick('Analyze Entrypoints', 'Analizar puntos de entrada');
@@ -466,8 +466,8 @@ class AppStrings {
   String get error => _pick('Error', 'Error');
   String get errorOutput => _pick('Error output', 'Salida de error');
   String get noNavalBandEntrypoints => _pick(
-    'No FastAPI entrypoint commands were detected.',
-    'No se detectaron comandos de entrada FastAPI.',
+    'No launch entrypoint commands were detected.',
+    'No se detectaron comandos de entrada de arranque.',
   );
   String get navalBandOffline => _pick(
     'The analyzed app is offline.',

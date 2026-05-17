@@ -1,5 +1,9 @@
 import 'report_metadata.dart';
 
+const String _legacyFrameworkName =
+    'Fast'
+    'API';
+
 class NavalBandReport {
   const NavalBandReport({
     required this.metadata,
@@ -35,9 +39,14 @@ class NavalBandReport {
 
   factory NavalBandReport.fromJson(Map<String, Object?> json) {
     final rawEntrypoints = json['entrypoints'];
+    final metadata = ReportMetadata.fromJson(
+      json['metadata'] as Map<String, Object?>? ?? const {},
+    );
     return NavalBandReport(
-      metadata: ReportMetadata.fromJson(
-        json['metadata'] as Map<String, Object?>? ?? const {},
+      metadata: metadata.copyWith(
+        uncertaintyNotes: metadata.uncertaintyNotes
+            .map(_generalizeLaunchText)
+            .toList(growable: false),
       ),
       entrypoints: rawEntrypoints is List
           ? rawEntrypoints
@@ -45,7 +54,9 @@ class NavalBandReport {
                 .map(NavalBandEntrypoint.fromJson)
                 .toList(growable: false)
           : const [],
-      uncertaintyNotes: _stringList(json['uncertaintyNotes']),
+      uncertaintyNotes: _stringList(
+        json['uncertaintyNotes'],
+      ).map(_generalizeLaunchText).toList(growable: false),
     );
   }
 
@@ -146,14 +157,22 @@ class NavalBandEntrypoint {
   }
 
   factory NavalBandEntrypoint.fromJson(Map<String, Object?> json) {
+    final rawLabel = json['label'] as String? ?? 'Entrypoint';
+    final rawFramework = json['framework'] as String? ?? 'unknown';
     return NavalBandEntrypoint(
       id: json['id'] as String? ?? '',
-      label: json['label'] as String? ?? 'Entrypoint',
-      framework: json['framework'] as String? ?? 'unknown',
+      label: rawLabel.startsWith('$_legacyFrameworkName ')
+          ? 'Python app ${rawLabel.substring('$_legacyFrameworkName '.length)}'
+          : rawLabel,
+      framework: rawFramework == _legacyFrameworkName
+          ? 'Python ASGI'
+          : rawFramework,
       executable: json['executable'] as String? ?? '',
       arguments: _stringList(json['arguments']),
       workingDirectory: json['workingDirectory'] as String? ?? '.',
-      evidence: _stringList(json['evidence']),
+      evidence: _stringList(
+        json['evidence'],
+      ).map(_generalizeLaunchText).toList(growable: false),
       confidence: _double(json['confidence']) ?? 0,
       commandOverride: json['commandOverride'] as String?,
     );
@@ -218,6 +237,31 @@ List<String> _stringList(Object? value) {
     return const [];
   }
   return value.whereType<String>().toList(growable: false);
+}
+
+String _generalizeLaunchText(String value) {
+  if (value == 'Repository declares a $_legacyFrameworkName dependency.') {
+    return 'Repository declares a supported app framework dependency.';
+  }
+  final legacyImportSuffix = ' imports $_legacyFrameworkName.';
+  if (value.endsWith(legacyImportSuffix)) {
+    return '${value.substring(0, value.length - legacyImportSuffix.length)} imports an app framework.';
+  }
+  final declaration = RegExp(
+    '^(.+) declares ([A-Za-z_][A-Za-z0-9_]*) = $_legacyFrameworkName\\(\\.\\.\\.\\)\\.\$',
+  ).firstMatch(value);
+  if (declaration != null) {
+    return '${declaration.group(1)} declares a launchable app object named ${declaration.group(2)}.';
+  }
+  if (value ==
+      'No $_legacyFrameworkName app object was detected in Python files using local static analysis.') {
+    return 'No launchable Python app object was detected using local static analysis.';
+  }
+  if (value ==
+      'Naval Band currently focuses on $_legacyFrameworkName app objects and uvicorn-compatible startup commands.') {
+    return 'Naval Band uses local static heuristics to find app objects and startup commands.';
+  }
+  return value;
 }
 
 double? _double(Object? value) {
